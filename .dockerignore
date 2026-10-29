@@ -1,0 +1,8 @@
+build/
+data/
+dist/
+.git/
+bridge/.venv/
+**/node_modules/
+**/__pycache__/
+deploy/.env
