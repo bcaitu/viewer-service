@@ -1,0 +1,10 @@
+build/
+node_modules/
+__pycache__/
+.venv/
+*.zip
+*.dicom
+*.dcm
+data/
+dist/
+.env
