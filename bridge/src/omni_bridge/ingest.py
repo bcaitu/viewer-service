@@ -1,14 +1,17 @@
 import io
+import re
 import uuid
 from urllib.parse import urlparse
 
 import httpx
+import pydicom
 from PIL import Image, UnidentifiedImageError
 
 from .orthanc import Orthanc
 
 UID_NAMESPACE = uuid.UUID("6f1d4c52-9b0e-4c55-9a43-2f6f0c9d8e11")
 IMAGE_MIME = {"PNG": "image/png", "JPEG": "image/jpeg"}
+VALID_UID = re.compile(r"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))*$")
 
 
 class IngestError(ValueError):
@@ -17,6 +20,40 @@ class IngestError(ValueError):
 
 def stable_uid(*parts: str) -> str:
     return f"2.25.{uuid.uuid5(UID_NAMESPACE, '/'.join(parts)).int}"
+
+
+def _valid(uid: str) -> bool:
+    return len(uid) <= 64 and bool(VALID_UID.match(uid))
+
+
+def repair_uids(data: bytes) -> tuple[bytes, dict[str, str]]:
+    ds = pydicom.dcmread(io.BytesIO(data))
+    replaced: dict[str, str] = {}
+
+    def fix(value: str) -> str:
+        if _valid(value):
+            return value
+        # derived from the original, so references between files stay consistent
+        replaced.setdefault(value, stable_uid("repaired", value))
+        return replaced[value]
+
+    def walk(dataset) -> None:
+        for elem in dataset:
+            if elem.VR == "SQ":
+                for item in elem.value:
+                    walk(item)
+            elif elem.VR == "UI" and elem.value:
+                values = elem.value if elem.VM > 1 else [elem.value]
+                fixed = [fix(str(v)) for v in values]
+                elem.value = fixed if elem.VM > 1 else fixed[0]
+
+    walk(ds)
+    if not replaced:
+        return data, {}
+    ds.file_meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID
+    out = io.BytesIO()
+    ds.save_as(out, enforce_file_format=True)
+    return out.getvalue(), replaced
 
 
 def is_dicom(data: bytes) -> bool:
@@ -54,7 +91,9 @@ def image_mime(data: bytes) -> str:
 
 async def store(orthanc: Orthanc, data: bytes, *, study_id: str, file_id: str, modality: str,
                 patient: dict, number: int) -> dict:
+    repaired: dict[str, str] = {}
     if is_dicom(data):
+        data, repaired = repair_uids(data)
         instance = await orthanc.store_dicom(data)
     else:
         tags = {
@@ -78,4 +117,5 @@ async def store(orthanc: Orthanc, data: bytes, *, study_id: str, file_id: str, m
         "rows": int(t.get("Rows") or 0) or None,
         "columns": int(t.get("Columns") or 0) or None,
         "modality": t.get("Modality") or modality,
+        "repaired_uids": repaired,
     }

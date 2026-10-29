@@ -61,7 +61,7 @@ async def add_files(body: FilesIn, request: Request, study_id: str = StudyId, c=
             raise HTTPException(502, f"file {f.file_id}: {e}") from e
         await db.add_file(c, study_id, {**info, "file_id": f.file_id, "name": f.name})
         stored.append({"file_id": f.file_id, "sop_instance_uid": info["sop_uid"], "modality": info["modality"],
-                       "rows": info["rows"], "columns": info["columns"]})
+                       "rows": info["rows"], "columns": info["columns"], "repaired_uids": info["repaired_uids"]})
     await c.commit()
     return {"study_uids": await db.study_uids(c, study_id), "files": stored}
 

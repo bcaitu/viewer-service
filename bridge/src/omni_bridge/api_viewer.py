@@ -114,22 +114,26 @@ async def remove_reader_finding(key: str, claims=Depends(viewer_claims), c=Depen
     return {"removed": key}
 
 
-def _allowed(path: str, query, uids: list[str]) -> bool:
+def _scoped(path: str, query, uids: list[str]):
     parts = path.split("/")
     if parts[0] != "studies":
-        return False
-    if len(parts) == 1:
-        asked = [u for v in query.getlist("StudyInstanceUID") for u in v.split(",") if u]
-        return bool(asked) and all(u in uids for u in asked)
-    return parts[1] in uids
+        return None
+    if len(parts) > 1:
+        return query if parts[1] in uids else None
+    asked = [u for v in query.getlist("StudyInstanceUID") for u in v.split(",") if u]
+    if asked:
+        return query if all(u in uids for u in asked) else None
+    # a search by patient may only ever list the studies this session opened
+    return [*query.multi_items(), ("StudyInstanceUID", ",".join(uids))]
 
 
 @router.get("/dicom-web/{path:path}")
 async def dicomweb(path: str, request: Request, claims=Depends(viewer_claims)):
-    if not _allowed(path, request.query_params, claims["uids"]):
+    params = _scoped(path, request.query_params, claims["uids"])
+    if params is None:
         raise HTTPException(403, "this viewer session is limited to its own study")
     headers = {k: v for k, v in request.headers.items() if k.lower() in ("accept", "accept-encoding")}
-    upstream = await request.app.state.orthanc.forward("GET", f"/dicom-web/{path}", request.query_params, headers)
+    upstream = await request.app.state.orthanc.forward("GET", f"/dicom-web/{path}", params, headers)
     return StreamingResponse(
         upstream.aiter_raw(), status_code=upstream.status_code,
         headers={k: v for k, v in upstream.headers.items() if k.lower() in PASS_HEADERS},

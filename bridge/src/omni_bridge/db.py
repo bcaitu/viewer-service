@@ -19,6 +19,7 @@ create table if not exists study_file (
     sop_instance_uid text not null,
     rows integer,
     columns integer,
+    repaired_uids jsonb not null default '{}',
     stored_at timestamptz not null default now()
 );
 create table if not exists ai_result (
@@ -57,6 +58,7 @@ create table if not exists decision (
     box double precision[],
     decided_at timestamptz not null default now()
 );
+alter table study_file add column if not exists repaired_uids jsonb not null default '{}';
 create index if not exists decision_lookup on decision (platform_study_id, reviewer_id, finding_key, id desc);
 """
 
@@ -87,11 +89,12 @@ async def get_study(conn, study_id: str) -> dict | None:
 async def add_file(conn, study_id: str, row: dict) -> None:
     await conn.execute(
         "insert into study_file (platform_file_id, platform_study_id, file_name, study_uid, series_uid, "
-        "sop_instance_uid, rows, columns) values (%(file_id)s, %(study)s, %(name)s, %(study_uid)s, "
-        "%(series_uid)s, %(sop_uid)s, %(rows)s, %(columns)s) on conflict (platform_file_id) do update set "
-        "study_uid = excluded.study_uid, series_uid = excluded.series_uid, "
-        "sop_instance_uid = excluded.sop_instance_uid, rows = excluded.rows, columns = excluded.columns",
-        {**row, "study": study_id},
+        "sop_instance_uid, rows, columns, repaired_uids) values (%(file_id)s, %(study)s, %(name)s, "
+        "%(study_uid)s, %(series_uid)s, %(sop_uid)s, %(rows)s, %(columns)s, %(repaired)s) "
+        "on conflict (platform_file_id) do update set study_uid = excluded.study_uid, "
+        "series_uid = excluded.series_uid, sop_instance_uid = excluded.sop_instance_uid, rows = excluded.rows, "
+        "columns = excluded.columns, repaired_uids = excluded.repaired_uids",
+        {**row, "study": study_id, "repaired": Jsonb(row.get("repaired_uids") or {})},
     )
 
 
