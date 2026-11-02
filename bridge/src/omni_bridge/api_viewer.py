@@ -51,13 +51,14 @@ async def _items(c, claims: dict) -> list[dict]:
         items.append({
             "key": f["key"], "source": "ai", "sop_instance_uid": f["sop_instance_uid"], "frame": f["frame"],
             "box": f["box"], "label": f["label"], "class_id": f["class_id"],
+            "kind": f["kind"], "geometry": f["geometry"],
             "decision": d["decision"] if decided else None, "reason": d and d["reason"],
             "comment": d and d["comment"], "adjusted_box": d and d["decision"] == "adjust" and d["box"],
             "confidence": f["confidence"] if decided else None, "confidence_hidden": not decided,
         })
     for key, d in mine.items():
         if key.startswith("R") and d["decision"] == "added":
-            items.append({"key": key, "source": "reader", "sop_instance_uid": d["sop_instance_uid"],
+            items.append({"key": key, "source": "reader", "kind": "box2d", "sop_instance_uid": d["sop_instance_uid"],
                           "frame": d["frame"], "box": d["box"], "label": "added by reader", "decision": "added",
                           "comment": d["comment"], "confidence": None, "confidence_hidden": False})
     return items
@@ -85,6 +86,8 @@ async def decide(key: str, body: DecisionIn, claims=Depends(viewer_claims), c=De
     item = items.get(key)
     if item is None:
         raise HTTPException(404, "no such finding in this study")
+    if item.get("kind") == "mask3d" and body.decision == "adjust":
+        raise HTTPException(422, "3-D lesions are accepted or rejected; correcting the mask comes later")
     if (item["source"] == "reader") != (body.decision == "added"):
         raise HTTPException(422, "AI findings take accept / reject / adjust; added findings take a new box")
     await db.add_decision(c, claims["s"], _reviewer(claims), key, {

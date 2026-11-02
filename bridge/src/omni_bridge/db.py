@@ -59,6 +59,10 @@ create table if not exists decision (
     decided_at timestamptz not null default now()
 );
 alter table study_file add column if not exists repaired_uids jsonb not null default '{}';
+alter table ai_result add column if not exists content_hash text;
+alter table finding add column if not exists kind text not null default 'box2d';
+alter table finding add column if not exists geometry jsonb;
+alter table finding alter column box drop not null;
 create index if not exists decision_lookup on decision (platform_study_id, reviewer_id, finding_key, id desc);
 """
 
@@ -110,22 +114,31 @@ async def study_uids(conn, study_id: str) -> list[str]:
     return [r["study_uid"] for r in await cur.fetchall()]
 
 
-async def store_ai_result(conn, study_id: str, model: dict, raw: dict, findings: list[dict], warnings: list) -> int:
+async def store_ai_result(conn, study_id: str, model: dict, raw: dict, findings: list[dict], warnings: list,
+                          content_hash: str) -> tuple[int, bool]:
     cur = await conn.execute(
-        "insert into ai_result (platform_study_id, model_name, model_version, raw, warnings) "
-        "values (%s, %s, %s, %s, %s) returning id",
-        (study_id, model.get("name"), model.get("version"), Jsonb(raw), Jsonb(warnings)),
+        "select id, content_hash from ai_result where platform_study_id = %s order by id desc limit 1", (study_id,)
+    )
+    latest = await cur.fetchone()
+    # the same result sent again must keep its findings, or the doctors' decisions would no longer show
+    if latest and latest["content_hash"] == content_hash:
+        return latest["id"], False
+    cur = await conn.execute(
+        "insert into ai_result (platform_study_id, model_name, model_version, raw, warnings, content_hash) "
+        "values (%s, %s, %s, %s, %s, %s) returning id",
+        (study_id, model.get("name"), model.get("version"), Jsonb(raw), Jsonb(warnings), content_hash),
     )
     result_id = (await cur.fetchone())["id"]
     await conn.execute("update finding set current = false where platform_study_id = %s", (study_id,))
     for f in findings:
         await conn.execute(
             "insert into finding (platform_study_id, key, ai_result_id, sop_instance_uid, frame, box, label, "
-            "class_id, confidence) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (study_id, f"A{result_id}-{f['n']}", result_id, f["sop_instance_uid"], f["frame"], f["box"],
-             f["label"], f["class_id"], f["confidence"]),
+            "class_id, confidence, kind, geometry) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (study_id, f"A{result_id}-{f['n']}", result_id, f["sop_instance_uid"], f["frame"], f.get("box"),
+             f["label"], f["class_id"], f["confidence"], f.get("kind", "box2d"),
+             Jsonb(f["geometry"]) if f.get("geometry") else None),
         )
-    return result_id
+    return result_id, True
 
 
 async def latest_ai_result(conn, study_id: str) -> dict | None:
@@ -139,7 +152,8 @@ async def latest_ai_result(conn, study_id: str) -> dict | None:
 
 async def current_findings(conn, study_id: str) -> list[dict]:
     cur = await conn.execute(
-        "select * from finding where platform_study_id = %s and current order by key", (study_id,)
+        "select * from finding where platform_study_id = %s and current "
+        "order by ai_result_id, split_part(key, '-', 2)::int", (study_id,)
     )
     return await cur.fetchall()
 

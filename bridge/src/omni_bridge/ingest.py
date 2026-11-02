@@ -1,6 +1,8 @@
 import io
 import re
+import tarfile
 import uuid
+import zipfile
 from urllib.parse import urlparse
 
 import httpx
@@ -11,6 +13,7 @@ from .orthanc import Orthanc
 
 UID_NAMESPACE = uuid.UUID("6f1d4c52-9b0e-4c55-9a43-2f6f0c9d8e11")
 IMAGE_MIME = {"PNG": "image/png", "JPEG": "image/jpeg"}
+ARCHIVE_MAX_MEMBERS = 20000
 VALID_UID = re.compile(r"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))*$")
 
 
@@ -54,6 +57,27 @@ def repair_uids(data: bytes) -> tuple[bytes, dict[str, str]]:
     out = io.BytesIO()
     ds.save_as(out, enforce_file_format=True)
     return out.getvalue(), replaced
+
+
+def unpack(data: bytes, limit: int) -> list[tuple[str, bytes]] | None:
+    if data[:4] == b"PK\x03\x04":
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            infos = [i for i in z.infolist() if not i.is_dir()]
+            _check_archive(len(infos), sum(i.file_size for i in infos), limit)
+            return [(i.filename, z.read(i)) for i in infos]
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as t:
+            members = [m for m in t.getmembers() if m.isfile()]
+            _check_archive(len(members), sum(m.size for m in members), limit)
+            return [(m.name, t.extractfile(m).read()) for m in members]
+    except tarfile.ReadError:
+        return None
+
+
+def _check_archive(count: int, size: int, limit: int) -> None:
+    # an archive may expand far beyond its download size
+    if count > ARCHIVE_MAX_MEMBERS or size > 4 * limit:
+        raise IngestError(f"archive too large: {count} files, {size} bytes unpacked")
 
 
 def is_dicom(data: bytes) -> bool:
