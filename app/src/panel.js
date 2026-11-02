@@ -2,12 +2,15 @@ import { MouseBindings, annotation, primaryTool, state } from './engine.js';
 import { api } from './session.js';
 import { BOX_TOOL, annotationUid, boxMm, drawFindings, onBoxDrawn, onBoxEdited, removeStale, where } from './boxes.js';
 import { locate, showBox, stackViewports } from './flat.js';
-import { describeLesion, jumpTo } from './volume.js';
+import { jumpTo, lesionFacts } from './volume.js';
+import { focus3d } from './render3d.js';
 import { info } from './dicomweb.js';
 import { icon } from './icons.js';
 import { card } from './cards.js';
+import { registerLayer } from './layers.js';
 
 const MARK = { accept: ' ✓', reject: ' ✗', adjust: ' ✓', added: '' };
+const SIDE = { R: 'Right', L: 'Left' };
 const FILTERS = {
   all: () => true,
   open: (i) => !i.decision,
@@ -43,18 +46,19 @@ function titled() {
   });
 }
 
-function describe(item) {
-  if (item.kind === 'mask3d') return describeLesion(item);
+function factsOf(item) {
+  if (item.kind === 'mask3d') return lesionFacts(item);
   const found = locate(item.sop_instance_uid, item.frame);
-  if (!found) return { where: 'Image not in this study', size: '' };
+  if (!found) return [['Location', 'Image not in this study']];
   const box = item.adjusted_box || item.box;
   const mm = boxMm(found.imageId, box);
+  const view = /^([RL]) (CC|MLO)$/.exec(found.title);
   const frames = info(found.imageId)?.frames > 1 ? ` · frame ${item.frame}` : '';
-  return {
-    where: `${found.title}${frames}`,
-    size: mm ? `${mm.width.toFixed(0)} × ${mm.height.toFixed(0)} mm${mm.plane === 'patient' ? '' : ` (${mm.plane})`}`
-      : `${Math.round(box[2] - box[0])} × ${Math.round(box[3] - box[1])} px (image not calibrated)`,
-  };
+  return [
+    ['Location', `${view ? `${SIDE[view[1]]} breast · ${view[2]}` : found.title}${frames}`],
+    ['Size', mm ? `${mm.width.toFixed(0)} × ${mm.height.toFixed(0)} mm` : `${Math.round(box[2] - box[0])} × ${Math.round(box[3] - box[1])} px`,
+      mm ? (mm.plane === 'patient' ? '' : `measured at the ${mm.plane}`) : 'the image carries no pixel size'],
+  ];
 }
 
 function header(ai) {
@@ -75,23 +79,35 @@ function header(ai) {
   }));
 }
 
+const accepted = (i) => ['accept', 'adjust'].includes(i.decision) && !p.rejecting.has(i.key);
+
+function handlers(i) {
+  return {
+    select: () => jump(i),
+    accept: () => { if (accepted(i)) return; p.rejecting.delete(i.key); decide(i, { decision: 'accept' }); },
+    reject: () => { if (i.decision === 'reject') return; p.editing = null; p.rejecting.add(i.key); render(); },
+    reason: (reason) => decide(i, { decision: 'reject', reason, comment: i.comment ?? null }),
+    fixBox: () => { p.editing = i.key; jump(i); },
+    done: () => { p.editing = null; render(); },
+    useAiBox: () => decide(i, { decision: 'accept', comment: i.comment ?? null }),
+    remove: () => remove(i),
+    comment: (text) => decide(i, { decision: i.decision, reason: i.reason, comment: text || null, box: i.adjusted_box || (i.source === 'ai' ? null : i.box) }),
+    clear: () => {
+      p.rejecting.delete(i.key);
+      p.editing = null;
+      if (i.decision) decide(i, { decision: 'undecided' }); else render();
+    },
+  };
+}
+
 export function render() {
   const list = titled();
   header(list.filter((i) => i.source === 'ai'));
   const shown = list.filter((i) => FILTERS[p.filter](i));
   $('#findings').replaceChildren(...shown.map((i) => card(i, {
-    ...describe(i), active: p.active === i.key, editing: p.editing === i.key, saving: p.saving === i.key,
+    facts: factsOf(i), active: p.active === i.key, editing: p.editing === i.key, saving: p.saving === i.key,
     rejecting: p.rejecting.has(i.key), modality: state.modality,
-  }, {
-    select: () => jump(i),
-    accept: () => decide(i, { decision: 'accept' }),
-    reject: () => { p.rejecting.add(i.key); render(); },
-    reason: (reason) => decide(i, { decision: 'reject', reason, comment: i.comment ?? null }),
-    adjust: () => { p.editing = i.key; jump(i); },
-    done: () => { p.editing = null; render(); },
-    remove: () => remove(i),
-    comment: (text) => decide(i, { decision: i.decision, reason: i.reason, comment: text || null, box: i.adjusted_box || (i.source === 'ai' ? null : i.box) }),
-  })));
+  }, handlers(i))));
   if (!shown.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
@@ -114,7 +130,7 @@ async function decide(item, body) {
     replace(await api(`/findings/${item.key}/decision`, { method: 'PUT', body: JSON.stringify(body) }));
     p.rejecting.delete(item.key);
     showError('');
-    toast('Saved');
+    toast(body.decision === 'undecided' ? 'Decision cleared' : 'Saved');
   } catch (e) {
     showError(`Not saved (${item.key}): ${e.message}`);
   } finally {
@@ -126,7 +142,11 @@ async function decide(item, body) {
 function jump(item) {
   p.active = item.key;
   render();
-  if (item.kind === 'mask3d') { jumpTo(item.geometry.focus_lps); return; }
+  if (item.kind === 'mask3d') {
+    jumpTo(item.geometry.focus_lps);
+    focus3d(item.geometry);
+    return;
+  }
   const found = locate(item.sop_instance_uid, item.frame);
   if (!found) return;
   annotation.selection.setAnnotationSelected(annotationUid(item.key), true);
@@ -166,18 +186,13 @@ export function step(delta) {
   jump(list[(at + delta + list.length) % list.length]);
 }
 
-export function toggleMarks() {
-  p.marks = !p.marks;
-  render();
-  return p.marks;
-}
-
 export const cancelAdding = () => setAdding(false);
 
 export function startPanel(context, items, volume) {
   Object.assign(p, { context, items, volume });
   $('#add-lesion').hidden = volume;
   $('#volume-note').hidden = !volume;
+  registerLayer('marks', (on) => { p.marks = on; render(); });
   document.querySelectorAll('#filters button').forEach((b) => b.addEventListener('click', () => {
     p.filter = b.dataset.filter;
     document.querySelectorAll('#filters button').forEach((x) => x.classList.toggle('on', x === b));

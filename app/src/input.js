@@ -6,6 +6,7 @@ const TOOL_KEYS = { w: 'WindowLevel', p: 'Pan', z: 'Zoom', m: 'Magnify', c: 'Cro
 let cfg = null;
 
 const vpOf = (id) => (id && id !== 'VR3D' ? state.engine?.getViewport(id) : null);
+const anyVp = (id) => (id ? state.engine?.getViewport(id) : null);
 const allIds = () => state.engine.getViewports().map((v) => v.id).filter((id) => id !== 'VR3D' && visible(id));
 const delta = (e) => { const d = e.deltaY || e.deltaX; return e.deltaMode === 1 ? d * 16 : d; };
 
@@ -48,7 +49,11 @@ const ACTIONS = {
   flip: (ids) => each(ids, (vp) => vp.flip({ flipHorizontal: true })),
   rotate: (ids) => each(ids, (vp) => vp.setRotation((((vp.getViewPresentation().rotation ?? 0) + 90) % 360))),
   fit: () => cfg.fit(),
-  ai: (_, b) => setPressed(b, cfg.marks()),
+  ai: () => cfg.marks(),
+  side: (_, b) => {
+    setPressed(b, !document.body.classList.toggle('no-side'));
+    setTimeout(() => state.fit?.(), 220);
+  },
   text: (_, b) => setPressed(b, !document.body.classList.toggle('no-text')),
   '3d': (_, b) => cfg.toggle3d().then((on) => setPressed(b, on)),
   help: () => document.getElementById('help').showModal(),
@@ -57,10 +62,12 @@ const ACTIONS = {
 
 const button = (action) => document.querySelector(`button[data-action="${action}"]`);
 
-function zoomKey(key, ids) {
+function zoomKey(key) {
+  const id = state.hovered || state.active;
+  const ids = anyVp(id) ? [id] : allIds();
   if (key === '0') { cfg.fit(ids); return; }
   const factor = key === '-' || key === '_' ? 0.8 : 1.25;
-  ids.map(vpOf).filter(Boolean).forEach((vp) => animate(vp, zoomTarget(vp, factor)));
+  ids.map(anyVp).filter(Boolean).forEach((vp) => animate(vp, zoomTarget(vp, factor)));
 }
 
 function onKey(e) {
@@ -68,7 +75,7 @@ function onKey(e) {
   const k = e.key;
   if (e.ctrlKey || e.metaKey) {
     // the image zooms instead of the browser page
-    if (['+', '=', '-', '_', '0'].includes(k)) { e.preventDefault(); zoomKey(k, targets(true)); }
+    if (['+', '=', '-', '_', '0'].includes(k)) { e.preventDefault(); zoomKey(k); }
     return;
   }
   if (e.altKey) return;
@@ -82,6 +89,7 @@ function onKey(e) {
     ' ': () => { const id = state.hovered || state.active; if (id) toggleMaximize(id); },
     i: () => ACTIONS.invert(targets(true)), f: () => ACTIONS.flip(targets(true)), r: () => ACTIONS.rotate(targets(true)),
     0: () => cfg.fit(), a: () => button('ai').click(), t: () => button('text').click(), 3: () => cfg.volume && button('3d').click(),
+    s: () => button('side').click(),
     '?': () => ACTIONS.help(),
     escape: () => { const max = document.querySelector('#grid .vp.max'); if (max) toggleMaximize(paneOf(max)); cfg.escape?.(); },
   }[lower];
@@ -90,11 +98,12 @@ function onKey(e) {
 
 function onWheel(e) {
   const id = paneOf(e.target);
-  const vp = vpOf(id);
+  const vp = anyVp(id);
   if (!vp) return;
   const d = delta(e);
   const single = vp.type === 'stack' && vp.getImageIds().length < 2;
-  if (e.ctrlKey || e.metaKey || (single && !e.shiftKey && !e.altKey)) {
+  // the 3D view has no slices, so its wheel always zooms
+  if (vp.type === 'volume3d' || e.ctrlKey || e.metaKey || (single && !e.shiftKey && !e.altKey)) {
     const r = vp.element.getBoundingClientRect();
     zoomNow(vp, Math.exp(-d * 0.0015), [e.clientX - r.left, e.clientY - r.top]);
   } else if (e.shiftKey) {

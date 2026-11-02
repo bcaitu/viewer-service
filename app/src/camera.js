@@ -5,6 +5,13 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const running = new WeakMap();
 
 export function animate(vp, target, ms = 220) {
+  if (vp.type === 'volume3d') {
+    // every 3D frame is a full volume render, so on a weak graphics card the view jumps instead of gliding
+    running.delete(vp);
+    vp.setCamera(target);
+    vp.render();
+    return Promise.resolve();
+  }
   const from = vp.getCamera();
   const t0 = performance.now();
   const token = {};
@@ -17,10 +24,8 @@ export function animate(vp, target, ms = 220) {
       const e = ease(t);
       const cam = {};
       if (target.parallelScale != null) cam.parallelScale = lerp(from.parallelScale, target.parallelScale, e);
-      if (target.focalPoint) {
-        cam.focalPoint = from.focalPoint.map((v, a) => lerp(v, target.focalPoint[a], e));
-        cam.position = from.position.map((v, a) => lerp(v, target.position[a], e));
-      }
+      if (target.focalPoint) cam.focalPoint = from.focalPoint.map((v, a) => lerp(v, target.focalPoint[a], e));
+      if (target.position) cam.position = from.position.map((v, a) => lerp(v, target.position[a], e));
       vp.setCamera(cam);
       vp.render();
       if (t < 1) requestAnimationFrame(tick); else resolve();
@@ -32,6 +37,10 @@ export function animate(vp, target, ms = 220) {
 // zooming about a canvas point keeps the anatomy under the cursor where it is
 export function zoomTarget(vp, factor, canvasPoint) {
   const cam = vp.getCamera();
+  if (cam.parallelProjection === false) {
+    // a perspective camera zooms by moving closer to what it looks at
+    return { position: cam.position.map((v, a) => cam.focalPoint[a] + (v - cam.focalPoint[a]) / factor) };
+  }
   const point = canvasPoint ?? [vp.element.clientWidth / 2, vp.element.clientHeight / 2];
   const world = vp.canvasToWorld(point);
   const focalPoint = world.map((v, a) => v + (cam.focalPoint[a] - v) / factor);

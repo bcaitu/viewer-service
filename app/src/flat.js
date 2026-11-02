@@ -26,7 +26,7 @@ function gridFor(n) {
 function plan(series, modality) {
   const images = series
     .filter((s) => !['SEG', 'SR', 'PR', 'KO'].includes(s.modality))
-    .flatMap((s) => s.instances.map((inst) => ({ ids: imageIds(s, inst), inst })));
+    .flatMap((s) => s.instances.map((inst) => ({ ids: imageIds(s, inst), inst, series: s })));
   if (modality !== 'MG') return images.map((im, n) => ({ ...im, title: `Image ${im.inst.number ?? n + 1}` }));
   const chosen = MAMMO.map((v) => images.find((im) => im.inst.view === v));
   const extra = images.filter((im) => !chosen.includes(im));
@@ -123,6 +123,7 @@ export function resetFlat(ids) {
 }
 
 export const stackViewports = () => panes.filter((p) => p.vp).map((p) => p.vp);
+export const paneList = () => panes;
 
 export function locate(sop, frame = 1) {
   for (const p of panes) {

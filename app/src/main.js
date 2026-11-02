@@ -1,10 +1,12 @@
 import { UserError, cs, csTools, dicomLoader, say, setPressed, state } from './engine.js';
 import { api, authHeader, captureToken, token } from './session.js';
 import { loadStudy } from './dicomweb.js';
-import { openFlat, resetFlat } from './flat.js';
-import { MPR, applyWindow, openVolume, resetVolume, setLayout3d, setSegVisible, vol, windowPresets } from './volume.js';
-import { show3d } from './render3d.js';
-import { cancelAdding, startPanel, step, toggleMarks } from './panel.js';
+import { openFlat, paneList, resetFlat } from './flat.js';
+import { MPR, applyWindow, openVolume, resetVolume, setLayout3d, setScanVisible, setSegVisible, vol, windowPresets } from './volume.js';
+import { repaint3d, show3d } from './render3d.js';
+import { cancelAdding, startPanel, step } from './panel.js';
+import { startStudy } from './study.js';
+import { registerLayer, setLayer, toggleLayer } from './layers.js';
 import { decorate } from './icons.js';
 import { wireInput } from './input.js';
 
@@ -15,12 +17,6 @@ async function toggle3d() {
   setLayout3d(on);
   if (on) await show3d().catch((e) => console.error('3D failed', e));
   return on;
-}
-
-function marks(volume) {
-  if (!volume) return toggleMarks();
-  setSegVisible(!vol.segVisible);
-  return vol.segVisible;
 }
 
 async function boot() {
@@ -41,17 +37,24 @@ async function boot() {
     await openVolume(series);
     windowPresets().forEach((n) => $('#preset').add(new Option(n, n)));
     $('#preset').addEventListener('change', () => applyWindow($('#preset').value));
-    setPressed($('button[data-action="ai"]'), vol.segLoaded);
+    registerLayer('scan', (on) => { setScanVisible(on); repaint3d(); });
+    registerLayer('seg', (on) => { setSegVisible(on); repaint3d(); });
   } else {
     await openFlat(series, state.modality);
   }
+  const aiLayer = volume ? 'seg' : 'marks';
+  document.addEventListener('omni-layer', (e) => {
+    if (e.detail.name === aiLayer) setPressed($('button[data-action="ai"]'), e.detail.on);
+  });
   startPanel(context, items, volume);
+  startStudy({ series, volume, scanUid: vol.scanUid, segUid: vol.segUid, panes: volume ? [] : paneList(), aiName: context.ai?.model });
+  if (volume && !vol.segLoaded) setLayer('seg', false);
   wireInput({
     volume,
     planes: MPR,
     fit: (ids) => (volume ? resetVolume() : resetFlat(ids)),
     step,
-    marks: () => marks(volume),
+    marks: () => toggleLayer(aiLayer),
     toggle3d,
     escape: cancelAdding,
   });

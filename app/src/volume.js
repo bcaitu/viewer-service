@@ -127,6 +127,14 @@ export function setSegVisible(on) {
   state.engine.renderViewports(MPR);
 }
 
+export function setScanVisible(on) {
+  MPR.forEach((id) => {
+    const vp = state.engine.getViewport(id);
+    vp.getActors().find((a) => a.referencedId === VOLUME_ID || a.uid === VOLUME_ID)?.actor.setVisibility(on);
+    vp.render();
+  });
+}
+
 // the loading-completed event can come before every slice is readable, so wait for the data itself
 export function whenLoaded(volume = vol.volume) {
   const size = volume.dimensions.reduce((a, b) => a * b, 1);
@@ -174,6 +182,8 @@ export async function applyWindow(name) {
 export async function openVolume(series) {
   const { seg, scan } = pickSeries(series);
   if (!scan) throw new Error('this study has no CT or MRI series');
+  vol.scanUid = scan.seriesUid;
+  vol.segUid = seg?.seriesUid ?? null;
   vol.ids = scan.instances.flatMap((inst) => imageIds(scan, inst));
   vol.description = [`Se ${scan.number ?? '—'}`, scan.description].filter(Boolean).join(' · ');
   [...MPR, 'VR3D'].forEach((id) => {
@@ -242,11 +252,12 @@ export function jumpTo(point) {
   state.engine.renderViewports(MPR);
 }
 
-export function describeLesion(item) {
+export function lesionFacts(item) {
   const g = item.geometry ?? {};
   const [rl, ap, si] = (g.extent_mm ?? []).map((v) => Math.round(v));
-  return {
-    where: `${g.slices ?? '?'} slices · ${Number(g.volume_cm3).toPrecision(3)} cm³`,
-    size: `RL ${rl} · AP ${ap} · SI ${si} mm`,
-  };
+  return [
+    ['Size', `${rl} × ${ap} × ${si} mm`, 'right–left × front–back × head–foot'],
+    ['Volume', `${Number(g.volume_cm3).toPrecision(3)} cm³`],
+    ['Extent', `${g.slices ?? '?'} slices`],
+  ];
 }

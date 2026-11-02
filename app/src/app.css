@@ -58,7 +58,8 @@ button, select { font: inherit; color: inherit; }
 [data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: .35s; }
 
 /* panes */
-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
+main { display: grid; grid-template-columns: 280px minmax(0, 1fr) 340px; min-height: 0; transition: grid-template-columns .2s var(--ease); }
+body.no-side main { grid-template-columns: 0 minmax(0, 1fr) 340px; }
 #grid { display: grid; gap: 2px; background: var(--line); min-height: 0; min-width: 0; }
 /* minmax(0, 1fr): a plain 1fr row collapses here and a zero-height canvas renders nothing */
 .vp { position: relative; background: #000; min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }

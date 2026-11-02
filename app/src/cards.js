@@ -12,7 +12,6 @@ const REASONS = {
     ['duplicate', 'Same node as another finding'], ['other', 'Other (write a comment)'],
   ],
 };
-const STATE = { accept: 'Accepted', reject: 'Rejected', adjust: 'Adjusted', added: 'Added by you' };
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 
 function node(tag, cls, text) {
@@ -22,58 +21,89 @@ function node(tag, cls, text) {
   return n;
 }
 
-function act(cls, iconName, text, on, handler) {
-  const b = node('button', `act ${cls}${on ? ' on' : ''}`);
-  b.innerHTML = icon(iconName, 16);
+function button(cls, glyph, text, handler) {
+  const b = node('button', cls);
+  b.type = 'button';
+  b.innerHTML = icon(glyph, 15);
   b.append(text);
   b.addEventListener('click', (e) => { e.stopPropagation(); handler(); });
   return b;
 }
 
-function confidence(i) {
-  const row = node('div', 'conf');
-  if (i.confidence_hidden) row.textContent = 'AI confidence appears after your decision';
-  else if (i.confidence == null) row.textContent = 'AI confidence not provided by the model';
-  else {
-    const pct = Math.round(i.confidence * 100);
-    row.append('AI confidence', node('span', 'meter'), `${pct}%`);
-    row.querySelector('.meter').innerHTML = `<i style="width:${pct}%"></i>`;
+// one answer out of two, like a radio group: a finding can never be accepted and rejected at once
+function choice(current, on) {
+  const group = node('div', 'choice');
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-label', 'Your decision');
+  [['accept', 'check', 'Accept', on.accept], ['reject', 'close', 'Reject', on.reject]].forEach(([value, glyph, text, handler]) => {
+    const b = button(`opt ${value}${current === value ? ' on' : ''}`, glyph, text, handler);
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(current === value));
+    group.append(b);
+  });
+  return group;
+}
+
+export function status(i, view) {
+  if (view.saving) return ['saving', 'Saving…'];
+  if (i.source !== 'ai') return ['added', 'Added by you'];
+  if (view.rejecting && i.decision !== 'reject') return ['needed', 'Reason needed'];
+  return {
+    accept: ['accept', 'Accepted'], adjust: ['adjust', 'Accepted · box corrected'], reject: ['reject', 'Rejected'],
+  }[i.decision] ?? ['open', 'To review'];
+}
+
+function facts(rows) {
+  const dl = node('dl', 'facts');
+  rows.forEach(([k, v, hint]) => {
+    const dd = node('dd', '', v);
+    if (hint) dd.title = hint;
+    dl.append(node('dt', '', k), dd);
+  });
+  return dl;
+}
+
+function boxStep(i, view, on) {
+  const step = node('div', 'step');
+  if (view.editing) {
+    step.append(node('span', 'stext editing', 'Drag the box corners on the image — saved as you go'), button('mini on', 'check', 'Done', on.done));
+  } else if (i.source !== 'ai') {
+    step.append(node('span', 'stext', 'Your box'), button('mini', 'adjust', 'Edit box', on.fixBox), button('mini quiet', 'trash', 'Remove', on.remove));
+  } else if (i.decision === 'adjust') {
+    step.append(node('span', 'stext', 'Box corrected'), button('mini', 'adjust', 'Edit', on.fixBox), button('mini quiet', 'rotate', 'Use AI box', on.useAiBox));
+  } else {
+    step.append(node('span', 'stext', 'AI box fits the lesion'), button('mini', 'adjust', 'Correct box', on.fixBox));
   }
-  return row;
+  return step;
 }
 
 export function card(i, view, on) {
   const ai = i.source === 'ai';
-  const c = node('div', `card ${ai ? 'ai' : 'reader'} ${i.decision ?? 'open'}${view.active ? ' active' : ''}`);
+  const picked = view.rejecting || i.decision === 'reject' ? 'reject' : ['accept', 'adjust'].includes(i.decision) ? 'accept' : null;
+  const [tone, label] = status(i, view);
+  const c = node('div', `card ${ai ? 'ai' : 'reader'} ${tone}${view.active ? ' active' : ''}`);
   c.dataset.key = i.key;
   const top = node('div', 'top');
-  const what = node('div', 'what');
-  what.append(node('div', 'name', ai ? capital(i.label) : 'Missed by the AI'), node('div', 'meta where', view.where), node('div', 'meta size', view.size));
-  const chip = view.saving ? ['saving', 'Saving…'] : [i.decision ?? 'open', STATE[i.decision] ?? 'To review'];
-  top.append(node('span', 'num', i.title), what, node('span', `state ${chip[0]}`, chip[1]));
-  c.append(top);
+  top.append(node('span', 'num', i.title), node('div', 'name', ai ? capital(i.label) : 'Lesion missed by the AI'), node('span', `state ${tone}`, label));
+  c.append(top, facts(view.facts));
 
-  const row = node('div', 'actions');
   if (ai) {
-    row.append(act('accept', 'check', 'Accept', i.decision === 'accept', on.accept));
-    row.append(act('reject', 'close', 'Reject', i.decision === 'reject' || view.rejecting, on.reject));
+    c.append(node('div', 'ask', 'Your decision'), choice(picked, on));
+    if (picked === 'accept' && i.kind !== 'mask3d') c.append(boxStep(i, view, on));
+    if (picked === 'reject') {
+      const reason = node('select', i.reason ? '' : 'needed');
+      reason.add(new Option('Why is the AI wrong? (required)', ''));
+      REASONS[view.modality === 'CT' ? 'CT' : 'breast'].forEach(([v, t]) => reason.add(new Option(t, v)));
+      reason.value = i.reason ?? '';
+      reason.addEventListener('click', (e) => e.stopPropagation());
+      reason.addEventListener('change', () => reason.value && on.reason(reason.value));
+      c.append(reason);
+      if (!i.reason) c.append(node('div', 'warnline', 'The rejection is saved once you choose a reason.'));
+    }
+  } else {
+    c.append(boxStep(i, view, on));
   }
-  if (i.kind !== 'mask3d') {
-    row.append(view.editing ? act('adjust on', 'check', 'Done', false, on.done) : act('adjust', 'adjust', 'Adjust', i.decision === 'adjust', on.adjust));
-  }
-  if (!ai) row.append(act('quiet', 'trash', 'Remove', false, on.remove));
-  c.append(row);
 
-  if (view.editing) c.append(node('div', 'hint', 'Drag the corners of the box on the image. Changes are saved as you go.'));
-  if (ai && (view.rejecting || i.decision === 'reject')) {
-    const reason = node('select', i.reason ? '' : 'needed');
-    reason.add(new Option('Reason for rejecting (required)', ''));
-    REASONS[view.modality === 'CT' ? 'CT' : 'breast'].forEach(([v, t]) => reason.add(new Option(t, v)));
-    reason.value = i.reason ?? '';
-    reason.addEventListener('click', (e) => e.stopPropagation());
-    reason.addEventListener('change', () => reason.value && on.reason(reason.value));
-    c.append(reason);
-  }
   if (i.decision) {
     const note = node('textarea');
     note.rows = 1;
@@ -84,7 +114,19 @@ export function card(i, view, on) {
     note.addEventListener('blur', () => note.value !== (i.comment ?? '') && on.comment(note.value));
     c.append(note);
   }
-  if (ai) c.append(confidence(i));
+  if (ai) {
+    const foot = node('div', 'foot');
+    if (i.confidence_hidden) foot.append(node('span', 'conf', 'AI confidence appears after your decision'));
+    else if (i.confidence == null) foot.append(node('span', 'conf', 'AI confidence not provided by the model'));
+    else {
+      const pct = Math.round(i.confidence * 100);
+      const conf = node('span', 'conf');
+      conf.innerHTML = `AI confidence <span class="meter"><i style="width:${pct}%"></i></span> ${pct}%`;
+      foot.append(conf);
+    }
+    if (i.decision || view.rejecting) foot.append(button('link', 'close', 'Clear decision', on.clear));
+    c.append(foot);
+  }
   c.addEventListener('click', on.select);
   return c;
 }

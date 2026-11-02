@@ -6,10 +6,12 @@
 <title>OmniMammo Viewer</title>
 <link rel="stylesheet" href="./src/app.css">
 <link rel="stylesheet" href="./src/panel.css">
+<link rel="stylesheet" href="./src/side.css">
 </head>
 <body>
 <div id="app">
   <header id="toolbar">
+    <button class="tb on" data-action="side" data-icon="sidebar" data-tip="Study and files" data-key="S" aria-pressed="true"></button>
     <div class="brand"><span data-icon="logo" data-size="22"></span><span>OmniMammo</span></div>
     <span class="chip modality" id="modality">—</span>
 
@@ -45,6 +47,14 @@
   </header>
 
   <main>
+    <aside id="side" aria-label="Study and files">
+      <div class="shead">
+        <div class="stitle">Study</div>
+        <dl id="study-facts"></dl>
+      </div>
+      <div class="ssec">Files</div>
+      <div id="files"></div>
+    </aside>
     <div id="grid"></div>
     <aside id="panel" data-cy="omni-ai-findings">
       <div class="phead">
@@ -103,6 +113,7 @@
         <dt><kbd>L</kbd> <kbd>G</kbd></dt><dd>measure length, angle</dd>
         <dt><kbd>I</kbd> <kbd>F</kbd> <kbd>R</kbd></dt><dd>invert, flip, rotate</dd>
         <dt><kbd>A</kbd> <kbd>T</kbd> <kbd>3</kbd></dt><dd>AI marks, text, 3D</dd>
+        <dt><kbd>S</kbd></dt><dd>study and files panel with DICOM tags</dd>
       </dl>
     </section>
   </div>
