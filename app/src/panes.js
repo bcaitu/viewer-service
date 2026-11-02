@@ -15,13 +15,18 @@ export function makePane(id, title, cls = '') {
   });
   pane.addEventListener('dblclick', () => toggleMaximize(id));
   pane.addEventListener('mousedown', () => setActive(id), true);
+  pane.addEventListener('mouseenter', () => { state.hovered = id; });
+  pane.addEventListener('mouseleave', () => { if (state.hovered === id) state.hovered = null; });
   grid().append(pane);
   return pane;
 }
 
 export function setActive(id) {
+  state.active = id;
   document.querySelectorAll('#grid .vp').forEach((p) => p.classList.toggle('active', p.id === `vp-${id}`));
 }
+
+export const paneOf = (node) => node?.closest?.('.vp')?.id?.slice(3) ?? null;
 
 export function corner(id, which, lines) {
   const host = document.querySelector(`#vp-${id} .corner.${which}`);

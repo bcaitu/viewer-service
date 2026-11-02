@@ -1,5 +1,5 @@
 import {
-  CrosshairsTool, Enums, LengthTool, MouseBindings, OrientationAxis, PanTool, RenderingEngine, StackScrollTool,
+  AngleTool, CrosshairsTool, Enums, LengthTool, MouseBindings, OrientationAxis, PanTool, RenderingEngine, StackScrollTool,
   ToolGroupManager, TrackballRotateTool, ViewportType, WindowLevelTool, ZoomTool, activateTool, adaptersSEG, addTool,
   csTools, csToolsEnums, metaData, segmentation, setVolumesForViewports, state, volumeLoader,
 } from './engine.js';
@@ -65,9 +65,9 @@ function addOrientation(id) {
 }
 
 function setupTools() {
-  [CrosshairsTool, WindowLevelTool, ZoomTool, PanTool, LengthTool, StackScrollTool, TrackballRotateTool].forEach(addTool);
+  [CrosshairsTool, WindowLevelTool, ZoomTool, PanTool, LengthTool, AngleTool, StackScrollTool, TrackballRotateTool].forEach(addTool);
   const mpr = ToolGroupManager.createToolGroup('tg-mpr');
-  [WindowLevelTool, ZoomTool, PanTool, LengthTool, StackScrollTool].forEach((t) => mpr.addTool(t.toolName));
+  [WindowLevelTool, ZoomTool, PanTool, LengthTool, AngleTool, StackScrollTool].forEach((t) => mpr.addTool(t.toolName));
   mpr.addTool(CrosshairsTool.toolName, {
     getReferenceLineColor: (id) => PLANE_COLOUR[id],
     // a gap around the centre keeps the lines off the lesion a jump lands on
@@ -84,7 +84,7 @@ function setupTools() {
   vr.setToolActive(ZoomTool.toolName, { bindings: [{ mouseButton: MouseBindings.Secondary }] });
   vr.addViewport('VR3D', 'engine');
   state.toolGroup = mpr;
-  state.tools = ['WindowLevel', 'Crosshairs', 'Length', 'Pan', 'Zoom'];
+  state.tools = ['WindowLevel', 'Pan', 'Zoom', 'Crosshairs', 'Length', 'Angle'];
   activateTool('WindowLevel');
 }
 
@@ -247,6 +247,6 @@ export function describeLesion(item) {
   const [rl, ap, si] = (g.extent_mm ?? []).map((v) => Math.round(v));
   return {
     where: `${g.slices ?? '?'} slices · ${Number(g.volume_cm3).toPrecision(3)} cm³`,
-    size: `${rl} × ${ap} × ${si} mm (R–L × A–P × S–I)`,
+    size: `RL ${rl} · AP ${ap} · SI ${si} mm`,
   };
 }

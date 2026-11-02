@@ -5,69 +5,111 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OmniMammo Viewer</title>
 <link rel="stylesheet" href="./src/app.css">
+<link rel="stylesheet" href="./src/panel.css">
 </head>
 <body>
 <div id="app">
-  <header>
-    <span class="brand">OmniMammo</span>
-    <span class="ruo-badge">Research use only</span>
-    <span class="badge" id="modality">—</span>
-    <div class="sep"></div>
-    <div class="group" id="tools">
-      <span class="lbl">Left mouse</span>
-      <button data-tool="WindowLevel" class="on" title="Window / level (W)">W/L</button>
-      <button data-tool="Crosshairs" data-only="volume" title="Click to move the crosshair (C)">Crosshair</button>
-      <button data-tool="Length" title="Measure a length (L)">Length</button>
-      <button data-tool="Pan" title="Pan (P). The middle mouse button always pans.">Pan</button>
-      <button data-tool="Zoom" title="Zoom (Z). The right mouse button always zooms.">Zoom</button>
+  <header id="toolbar">
+    <div class="brand"><span data-icon="logo" data-size="22"></span><span>OmniMammo</span></div>
+    <span class="chip modality" id="modality">—</span>
+
+    <div class="tgroup" role="toolbar" aria-label="Mouse tools">
+      <button class="tb" data-tool="WindowLevel" data-icon="wl" data-tip="Contrast / brightness" data-key="W"></button>
+      <button class="tb" data-tool="Pan" data-icon="pan" data-tip="Move image" data-key="P"></button>
+      <button class="tb" data-tool="Zoom" data-icon="zoom" data-tip="Zoom" data-key="Z"></button>
+      <button class="tb" data-tool="Magnify" data-only="flat" data-icon="magnify" data-tip="Magnifying glass" data-key="M"></button>
+      <button class="tb" data-tool="Crosshairs" data-only="volume" data-icon="crosshair" data-tip="Crosshair: link the planes" data-key="C"></button>
+      <span class="tsep"></span>
+      <button class="tb" data-tool="Length" data-icon="length" data-tip="Measure length" data-key="L"></button>
+      <button class="tb" data-tool="Angle" data-icon="angle" data-tip="Measure angle" data-key="G"></button>
     </div>
-    <div class="sep"></div>
-    <div class="group" data-only="volume">
-      <span class="lbl">Window</span>
-      <select id="preset"></select>
+
+    <div class="tgroup" role="toolbar" aria-label="View">
+      <button class="tb" data-action="invert" data-icon="invert" data-tip="Invert greyscale" data-key="I"></button>
+      <button class="tb" data-action="flip" data-icon="flip" data-tip="Flip left–right" data-key="F"></button>
+      <button class="tb" data-action="rotate" data-icon="rotate" data-tip="Rotate 90°" data-key="R"></button>
+      <button class="tb" data-action="fit" data-icon="fit" data-tip="Fit and reset view" data-key="0"></button>
     </div>
-    <div class="group" data-only="volume">
-      <button id="seg-toggle" class="on" aria-pressed="true" title="AI segmentation on / off (H)">AI overlay</button>
-      <button id="show-3d" aria-pressed="false" title="Add a 3D view (3)">3D</button>
+
+    <div class="tgroup" role="toolbar" aria-label="Display">
+      <button class="tb on" data-action="ai" data-icon="ai" data-tip="AI marks on / off" data-key="A" aria-pressed="true"></button>
+      <button class="tb on" data-action="text" data-icon="text" data-tip="Text on images on / off" data-key="T" aria-pressed="true"></button>
+      <button class="tb" data-action="3d" data-only="volume" data-icon="cube" data-tip="3D view" data-key="3" aria-pressed="false"></button>
+      <label class="wsel" data-only="volume" data-tip="Window preset"><select id="preset" aria-label="Window preset"></select></label>
     </div>
-    <button id="info-toggle" class="on" aria-pressed="true" title="Text on the images on / off (I)">Info</button>
-    <button id="reset" title="Reset zoom and pan in every pane (R)">Reset view</button>
-    <button id="help-btn" title="Mouse buttons and keyboard shortcuts (?)">?</button>
+
+    <div class="spacer"></div>
+    <span class="chip ruo">Research use only</span>
+    <button class="tb" data-action="fullscreen" data-icon="fullscreen" data-tip="Full screen" data-key="F11"></button>
+    <button class="tb" data-action="help" data-icon="help" data-tip="Mouse and keyboard" data-key="?"></button>
   </header>
 
   <main>
     <div id="grid"></div>
-    <aside class="right" data-cy="omni-ai-findings">
-      <div id="ruo">Research use only — not for diagnostic use</div>
-      <div id="context" class="lbl"></div>
-      <div id="warnings"></div>
-      <div id="error" hidden></div>
-      <label class="chk" id="only-accepted-row" hidden><input type="checkbox" id="only-accepted"> Show only accepted findings</label>
-      <div id="findings"></div>
-      <button id="add-lesion" hidden>+ Add a lesion the AI missed</button>
-      <div id="volume-note" class="lbl" hidden>Click a lesion to show it in every plane. Marking a missed lesion in 3D comes later.</div>
+    <aside id="panel" data-cy="omni-ai-findings">
+      <div class="phead">
+        <div class="ptitle">AI findings <span class="pcount" id="pcount"></span></div>
+        <div class="pmodel" id="pmodel"></div>
+        <div class="progress"><div class="bar" id="pbar"></div></div>
+        <div class="plabel" id="plabel"></div>
+      </div>
+      <div class="filters" id="filters" role="tablist">
+        <button data-filter="all" class="on">All</button>
+        <button data-filter="open">To review</button>
+        <button data-filter="accepted">Accepted</button>
+        <button data-filter="rejected">Rejected</button>
+      </div>
+      <div class="pbody">
+        <div id="notices"></div>
+        <div id="error" role="alert" hidden></div>
+        <div id="findings"></div>
+        <button id="add-lesion" data-icon="plus" hidden><span>Mark a lesion the AI missed</span></button>
+        <div id="volume-note" hidden>Select a lesion to centre every plane on it.</div>
+      </div>
+      <div class="pfoot">
+        <div id="reviewer"></div>
+        <div class="ruo-line">Research use only — not for diagnostic use</div>
+      </div>
+      <div id="toast" aria-live="polite"></div>
     </aside>
   </main>
 </div>
 
 <dialog id="help">
   <h2>Mouse and keyboard</h2>
-  <table>
-    <tr><td>Left drag</td><td>the tool chosen in the toolbar (W/L by default)</td></tr>
-    <tr><td>Right drag</td><td>zoom</td></tr>
-    <tr><td>Middle drag</td><td>pan</td></tr>
-    <tr><td>Wheel</td><td>next / previous slice or frame</td></tr>
-    <tr><td>Double-click</td><td>expand / restore the pane</td></tr>
-    <tr><td>N / Shift+N</td><td>next / previous AI finding</td></tr>
-    <tr><td>W C L P Z</td><td>W/L, crosshair, length, pan, zoom</td></tr>
-    <tr><td>H</td><td>AI overlay on / off (CT, MRI)</td></tr>
-    <tr><td>I</td><td>text on the images on / off</td></tr>
-    <tr><td>R</td><td>reset zoom and pan</td></tr>
-  </table>
-  <form method="dialog"><button>Close</button></form>
+  <div class="cols">
+    <section>
+      <h3>Mouse</h3>
+      <dl>
+        <dt>Left drag</dt><dd>the tool selected in the toolbar</dd>
+        <dt>Right drag</dt><dd>zoom</dd>
+        <dt>Middle drag</dt><dd>move the image</dd>
+        <dt>Wheel</dt><dd>next / previous slice or frame; zoom on single images</dd>
+        <dt><kbd>Ctrl</kbd> + wheel</dt><dd>zoom at the cursor</dd>
+        <dt><kbd>Shift</kbd> + wheel</dt><dd>contrast</dd>
+        <dt><kbd>Alt</kbd> + wheel</dt><dd>brightness</dd>
+        <dt>Double-click</dt><dd>enlarge / restore the pane</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Keyboard</h3>
+      <dl>
+        <dt><kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd></dt><dd>zoom in / out</dd>
+        <dt><kbd>Ctrl</kbd> <kbd>0</kbd> or <kbd>0</kbd></dt><dd>fit and reset the view</dd>
+        <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>slice or frame; <kbd>PgUp</kbd> <kbd>PgDn</kbd> by 10</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd> or <kbd>N</kbd></dt><dd>previous / next AI finding</dd>
+        <dt><kbd>Space</kbd></dt><dd>enlarge / restore the pane</dd>
+        <dt><kbd>W</kbd> <kbd>P</kbd> <kbd>Z</kbd> <kbd>M</kbd> <kbd>C</kbd></dt><dd>contrast, move, zoom, magnifier, crosshair</dd>
+        <dt><kbd>L</kbd> <kbd>G</kbd></dt><dd>measure length, angle</dd>
+        <dt><kbd>I</kbd> <kbd>F</kbd> <kbd>R</kbd></dt><dd>invert, flip, rotate</dd>
+        <dt><kbd>A</kbd> <kbd>T</kbd> <kbd>3</kbd></dt><dd>AI marks, text, 3D</dd>
+      </dl>
+    </section>
+  </div>
+  <form method="dialog"><button class="btn">Close</button></form>
 </dialog>
 
-<div id="status"><div class="box"><div id="status-text">Starting…</div></div></div>
+<div id="status"><div class="box"><div class="spinner"></div><div id="status-text">Starting…</div></div></div>
 
 <script type="module" src="./src/main.js"></script>
 </body>
