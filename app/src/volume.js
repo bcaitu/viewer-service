@@ -3,7 +3,7 @@ import {
   ToolGroupManager, TrackballRotateTool, ViewportType, WindowLevelTool, ZoomTool, activateTool, adaptersSEG, addTool,
   csTools, csToolsEnums, metaData, segmentation, setVolumesForViewports, state, volumeLoader,
 } from './engine.js';
-import { fetchInstance, imageIds } from './dicomweb.js';
+import { fetchInstance, imageIds, info } from './dicomweb.js';
 import { corner, headText, makePane, scaleBar, setLayout, visible } from './panes.js';
 
 export const MPR = ['AXIAL', 'CORONAL', 'SAGITTAL'];
@@ -251,6 +251,9 @@ export function jumpTo(point) {
   });
   state.engine.renderViewports(MPR);
 }
+
+// a box the doctor draws lives in patient space; the bridge files it under one image of the scan
+export const scanSop = () => info(vol.ids[Math.floor(vol.ids.length / 2)])?.sop;
 
 export function lesionFacts(item) {
   const g = item.geometry ?? {};

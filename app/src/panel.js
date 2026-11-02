@@ -2,8 +2,9 @@ import { MouseBindings, annotation, primaryTool, state } from './engine.js';
 import { api } from './session.js';
 import { BOX_TOOL, annotationUid, boxMm, drawFindings, onBoxDrawn, onBoxEdited, removeStale, where } from './boxes.js';
 import { locate, showBox, stackViewports } from './flat.js';
-import { jumpTo, lesionFacts } from './volume.js';
+import { jumpTo, lesionFacts, scanSop } from './volume.js';
 import { focus3d } from './render3d.js';
+import { cancelDrawing, drawNewBox, fromFlat, setBoxes, toFlat } from './box3d.js';
 import { info } from './dicomweb.js';
 import { icon } from './icons.js';
 import { card } from './cards.js';
@@ -46,8 +47,14 @@ function titled() {
   });
 }
 
+const AXES = 'right–left × front–back × head–foot';
+const size3d = (f) => `${[0, 1, 2].map((a) => Math.round(f[a + 3] - f[a])).join(' × ')} mm`;
+const centre3d = (f) => [0, 1, 2].map((a) => (f[a] + f[a + 3]) / 2);
+const box3dOf = (i) => (i.kind === 'box3d' ? i.box : i.adjusted_box?.length === 6 ? i.adjusted_box : null);
+
 function factsOf(item) {
-  if (item.kind === 'mask3d') return lesionFacts(item);
+  if (item.kind === 'box3d') return [['Size', size3d(item.box), AXES]];
+  if (item.kind === 'mask3d') return [...lesionFacts(item), ...(box3dOf(item) ? [['Your box', size3d(box3dOf(item)), AXES]] : [])];
   const found = locate(item.sop_instance_uid, item.frame);
   if (!found) return [['Location', 'Image not in this study']];
   const box = item.adjusted_box || item.box;
@@ -114,7 +121,16 @@ export function render() {
     empty.textContent = !p.context.ai ? 'The AI has not analysed this study yet.' : !list.length ? 'The AI marked nothing in this study.' : 'No findings in this group.';
     $('#findings').append(empty);
   }
-  if (!p.volume) {
+  if (p.volume) {
+    // the AI lesion's box is shown for the lesion in hand only; the segmentation already shows every lesion
+    setBoxes(list.filter((i) => i.key === p.active || i.key === p.editing || (i.kind === 'box3d' && i.visible)).map((i) => ({
+      key: i.key, id: i.title, kind: i.source === 'ai' ? 'ai' : 'reader', status: i.decision, editing: p.editing === i.key,
+      box: box3dOf(i) ? fromFlat(box3dOf(i)) : { lo: [...i.geometry.box_lps.lo], hi: [...i.geometry.box_lps.hi] },
+    })), (b) => {
+      const item = p.items.find((i) => i.key === b.key);
+      if (item) decide(item, { decision: item.source === 'ai' ? 'adjust' : 'added', box: toFlat(b.box), comment: item.comment ?? null });
+    });
+  } else {
     const flat = list.filter((i) => i.kind !== 'mask3d');
     removeStale(new Set(flat.map((i) => i.key)));
     stackViewports().forEach((vp) => drawFindings(vp, flat, p.editing));
@@ -142,9 +158,9 @@ async function decide(item, body) {
 function jump(item) {
   p.active = item.key;
   render();
-  if (item.kind === 'mask3d') {
-    jumpTo(item.geometry.focus_lps);
-    focus3d(item.geometry);
+  if (item.kind === 'mask3d' || item.kind === 'box3d') {
+    jumpTo(item.kind === 'mask3d' ? item.geometry.focus_lps : centre3d(item.box));
+    if (item.kind === 'mask3d') focus3d(item.geometry);
     return;
   }
   const found = locate(item.sop_instance_uid, item.frame);
@@ -164,6 +180,11 @@ async function remove(item) {
   }
 }
 
+function addButton(on) {
+  $('#add-lesion').classList.toggle('on', on);
+  $('#add-lesion span').textContent = on ? 'Drag a box around the lesion on the image…' : 'Mark a lesion the AI missed';
+}
+
 function setAdding(on) {
   const group = state.toolGroup;
   if (on) {
@@ -175,8 +196,28 @@ function setAdding(on) {
     group.setToolActive(p.adding, { bindings: [{ mouseButton: MouseBindings.Primary }] });
     p.adding = null;
   }
-  $('#add-lesion').classList.toggle('on', on);
-  $('#add-lesion span').textContent = on ? 'Drag a box around the lesion on the image…' : 'Mark a lesion the AI missed';
+  addButton(on);
+}
+
+async function addInVolume() {
+  p.adding = 'box3d';
+  addButton(true);
+  const box = await drawNewBox();
+  p.adding = null;
+  addButton(false);
+  if (!box) return;
+  try {
+    const created = await api('/findings', { method: 'POST', body: JSON.stringify({ sop_instance_uid: scanSop(), frame: 1, box: toFlat(box) }) });
+    p.items.push(created);
+    // a box drawn on one plane gets a default depth, so it opens for editing in the other planes
+    p.active = created.key;
+    p.editing = created.key;
+    showError('');
+    toast('Lesion added — set its depth in the other planes');
+  } catch (e) {
+    showError(`Not saved (new lesion): ${e.message}`);
+  }
+  render();
 }
 
 export function step(delta) {
@@ -186,11 +227,10 @@ export function step(delta) {
   jump(list[(at + delta + list.length) % list.length]);
 }
 
-export const cancelAdding = () => setAdding(false);
+export const cancelAdding = () => (p.volume ? cancelDrawing() : setAdding(false));
 
 export function startPanel(context, items, volume) {
   Object.assign(p, { context, items, volume });
-  $('#add-lesion').hidden = volume;
   $('#volume-note').hidden = !volume;
   registerLayer('marks', (on) => { p.marks = on; render(); });
   document.querySelectorAll('#filters button').forEach((b) => b.addEventListener('click', () => {
@@ -198,7 +238,12 @@ export function startPanel(context, items, volume) {
     document.querySelectorAll('#filters button').forEach((x) => x.classList.toggle('on', x === b));
     render();
   }));
-  $('#add-lesion').addEventListener('click', () => setAdding(!p.adding));
+  $('#add-lesion').hidden = false;
+  $('#add-lesion').addEventListener('click', () => {
+    if (!volume) setAdding(!p.adding);
+    else if (p.adding) cancelDrawing();
+    else addInVolume();
+  });
   onBoxEdited((key, box) => {
     const item = p.items.find((i) => i.key === key);
     if (item) decide(item, { decision: item.source === 'ai' ? 'adjust' : 'added', box, comment: item.comment ?? null });

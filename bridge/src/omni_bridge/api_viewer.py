@@ -13,14 +13,25 @@ router = APIRouter(tags=["viewer (browser)"])
 PASS_HEADERS = ("content-type", "content-length", "content-encoding", "etag", "last-modified")
 REASONS = {"normal-tissue", "vessel", "lymph-node", "benign", "artefact", "implant", "outside-breast",
            "duplicate", "other"}
+# an image box is [x1, y1, x2, y2] in pixels; a 3-D box is [low x, y, z, high x, y, z] in patient millimetres (LPS)
 Box = list[float]
+
+
+def _box_problem(box: list[float], three_d: bool) -> str | None:
+    size = 6 if three_d else 4
+    if len(box) != size:
+        return f"a {'3-D' if three_d else 'image'} box has {size} numbers"
+    half = size // 2
+    if any(box[i] >= box[i + half] for i in range(half)):
+        return "each high corner of the box must be above its low corner"
+    return None
 
 
 class DecisionIn(BaseModel):
     decision: Literal["accept", "reject", "adjust", "added", "undecided"]
     reason: str | None = Field(default=None, max_length=64)
     comment: str | None = Field(default=None, max_length=2000)
-    box: Box | None = Field(default=None, min_length=4, max_length=4)
+    box: Box | None = Field(default=None, min_length=4, max_length=6)
 
     @model_validator(mode="after")
     def complete(self):
@@ -34,7 +45,7 @@ class DecisionIn(BaseModel):
 class ReaderFindingIn(BaseModel):
     sop_instance_uid: str = Field(min_length=1, max_length=64)
     frame: int = Field(default=1, ge=1)
-    box: Box = Field(min_length=4, max_length=4)
+    box: Box = Field(min_length=4, max_length=6)
     comment: str | None = Field(default=None, max_length=2000)
 
 
@@ -58,7 +69,8 @@ async def _items(c, claims: dict) -> list[dict]:
         })
     for key, d in mine.items():
         if key.startswith("R") and d["decision"] == "added":
-            items.append({"key": key, "source": "reader", "kind": "box2d", "sop_instance_uid": d["sop_instance_uid"],
+            kind = "box3d" if len(d["box"] or []) == 6 else "box2d"
+            items.append({"key": key, "source": "reader", "kind": kind, "sop_instance_uid": d["sop_instance_uid"],
                           "frame": d["frame"], "box": d["box"], "label": "added by reader", "decision": "added",
                           "comment": d["comment"], "confidence": None, "confidence_hidden": False})
     return items
@@ -86,8 +98,8 @@ async def decide(key: str, body: DecisionIn, claims=Depends(viewer_claims), c=De
     item = items.get(key)
     if item is None:
         raise HTTPException(404, "no such finding in this study")
-    if item.get("kind") == "mask3d" and body.decision == "adjust":
-        raise HTTPException(422, "3-D lesions are accepted or rejected; correcting the mask comes later")
+    if body.box and (problem := _box_problem(body.box, item["kind"] in ("mask3d", "box3d"))):
+        raise HTTPException(422, problem)
     if (item["source"] == "reader") != (body.decision == "added"):
         raise HTTPException(422, "AI findings take accept / reject / adjust; added findings take a new box")
     await db.add_decision(c, claims["s"], _reviewer(claims), key, {
@@ -101,6 +113,8 @@ async def add_reader_finding(body: ReaderFindingIn, claims=Depends(viewer_claims
     files = await db.files_by_id(c, claims["s"])
     if body.sop_instance_uid not in {f["sop_instance_uid"] for f in files.values()}:
         raise HTTPException(422, "that image is not part of this study")
+    if problem := _box_problem(body.box, len(body.box) == 6):
+        raise HTTPException(422, problem)
     key = f"R{uuid.uuid4().hex[:10]}"
     await db.add_decision(c, claims["s"], _reviewer(claims), key, {**body.model_dump(), "decision": "added"})
     await c.commit()

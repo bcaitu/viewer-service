@@ -95,6 +95,19 @@ body.no-side main { grid-template-columns: 0 minmax(0, 1fr) 340px; }
 .corner .scale { display: inline-block; height: 5px; border: 1px solid #cfd6dd; border-top: none; margin-right: 6px; }
 body.no-text .corner, body.no-text .orient { display: none; }
 
+/* 3-D boxes on the CT and MRI planes: solid where the slice cuts the box, dashed outside it */
+svg.boxes { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: visible; }
+body.drawing svg.boxes { pointer-events: all; cursor: crosshair; }
+svg.boxes .box { fill: none; stroke: var(--ai); stroke-width: 1.6; }
+svg.boxes .box.accept { stroke: var(--ok); } svg.boxes .box.adjust { stroke: var(--adjust); }
+svg.boxes .box.reject { stroke: #8b97a5; stroke-dasharray: 6 4; } svg.boxes .box.reader { stroke: var(--reader); }
+svg.boxes .box.out { stroke-dasharray: 5 4; opacity: .55; }
+svg.boxes .box.editing { stroke-width: 2.2; fill: rgba(240, 198, 116, .08); stroke: var(--adjust); pointer-events: all; cursor: move; }
+svg.boxes .edge { stroke: transparent; stroke-width: 12; pointer-events: all; }
+svg.boxes .knob { fill: #fff; stroke: #000; stroke-width: 1; pointer-events: all; }
+svg.boxes .tag { fill: var(--ai); font-size: 11px; font-weight: 700; paint-order: stroke; stroke: #000; stroke-width: 3px; }
+svg.boxes .tag.reader { fill: var(--reader); }
+
 /* loading and dialogs */
 #status { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(6, 8, 10, .9); transition: opacity .25s var(--ease); }
 #status.hide { opacity: 0; pointer-events: none; }

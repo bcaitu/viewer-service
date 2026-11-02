@@ -89,7 +89,8 @@ export function card(i, view, on) {
 
   if (ai) {
     c.append(node('div', 'ask', 'Your decision'), choice(picked, on));
-    if (picked === 'accept' && i.kind !== 'mask3d') c.append(boxStep(i, view, on));
+    if (!picked) c.append(node('div', 'hintline', 'To correct the box, choose Accept first.'));
+    if (picked === 'accept') c.append(boxStep(i, view, on));
     if (picked === 'reject') {
       const reason = node('select', i.reason ? '' : 'needed');
       reason.add(new Option('Why is the AI wrong? (required)', ''));
