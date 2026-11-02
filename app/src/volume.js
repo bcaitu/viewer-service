@@ -1,0 +1,252 @@
+import {
+  CrosshairsTool, Enums, LengthTool, MouseBindings, OrientationAxis, PanTool, RenderingEngine, StackScrollTool,
+  ToolGroupManager, TrackballRotateTool, ViewportType, WindowLevelTool, ZoomTool, activateTool, adaptersSEG, addTool,
+  csTools, csToolsEnums, metaData, segmentation, setVolumesForViewports, state, volumeLoader,
+} from './engine.js';
+import { fetchInstance, imageIds } from './dicomweb.js';
+import { corner, headText, makePane, scaleBar, setLayout, visible } from './panes.js';
+
+export const MPR = ['AXIAL', 'CORONAL', 'SAGITTAL'];
+export const VOLUME_ID = 'cornerstoneStreamingImageVolume:SCAN';
+export const SEG_VOLUME_ID = 'SEG_VOLUME';
+const SEG_ID = 'SEG';
+// must match the .vhead colours in app.css
+const PLANE_COLOUR = { AXIAL: '#e5534b', CORONAL: '#3fb950', SAGITTAL: '#e3b341' };
+// not red, green or yellow: those are the crosshair colours
+const AI_COLOUR = [210, 124, 255, 255];
+const CT_PRESETS = {
+  'Soft tissue': [400, 40], Mediastinum: [350, 50], Lung: [1500, -600], Bone: [1800, 400], Liver: [150, 60], Brain: [80, 40],
+};
+const LAYOUTS = {
+  planes: { cols: 'minmax(0, 1.5fr) minmax(0, 1fr)', rows: 'repeat(2, minmax(0, 1fr))', areas: '"AXIAL CORONAL" "AXIAL SAGITTAL"' },
+  with3d: { cols: 'repeat(2, minmax(0, 1fr))', rows: 'repeat(2, minmax(0, 1fr))', areas: '"AXIAL VR3D" "CORONAL SAGITTAL"' },
+};
+const RADIOLOGY = { H: 'S', F: 'I' };
+export const vol = { volume: null, ids: [], segLoaded: false, segVisible: true, with3d: false, description: '' };
+
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const letters = (v) => [...csTools.utilities.orientation.getOrientationStringLPS(v)].map((c) => RADIOLOGY[c] ?? c).join('').slice(0, 2);
+const dominant = (v) => v.map(Math.abs).reduce((best, x, a, all) => (x > all[best] ? a : best), 0);
+
+function pickSeries(series) {
+  const seg = series.find((s) => s.modality === 'SEG');
+  const scans = series.filter((s) => ['CT', 'MR'].includes(s.modality));
+  const referenced = scans.find((s) => s.seriesUid === seg?.instances[0]?.referencedSeries);
+  return { seg, scan: referenced ?? scans.sort((a, b) => b.instances.length - a.instances.length)[0] };
+}
+
+function overlay(id) {
+  const vp = state.engine?.getViewport(id);
+  if (!vp) return;
+  const { focalPoint, viewPlaneNormal, viewUp } = vp.getCamera();
+  // flips and rotations already live in the camera vectors
+  const right = cross(viewUp, viewPlaneNormal);
+  const text = { top: letters(viewUp), bottom: letters(viewUp.map((x) => -x)), left: letters(right.map((x) => -x)), right: letters(right) };
+  vp.element.querySelectorAll('.orient').forEach((m) => { m.textContent = text[m.dataset.side]; });
+  const a = dominant(viewPlaneNormal);
+  const pos = `${(focalPoint[a] >= 0 ? 'LPS' : 'RAI')[a]} ${Math.abs(focalPoint[a]).toFixed(1)} mm`;
+  const voi = vp.getProperties().voiRange;
+  const slice = `Im ${(vp.getSliceIndex?.() ?? 0) + 1} / ${vp.getNumberOfSlices?.() ?? '?'}`;
+  corner(id, 'tl', [vol.description]);
+  corner(id, 'br', [slice, pos, voi && `W ${Math.round(voi.upper - voi.lower)}  L ${Math.round((voi.upper + voi.lower) / 2)}`, scaleBar(vp)]);
+  headText(id, `${slice} · ${pos}`);
+}
+
+function addOrientation(id) {
+  const host = document.querySelector(`#vp-${id} .vcanvas`);
+  ['top', 'bottom', 'left', 'right'].forEach((side) => {
+    const mark = document.createElement('div');
+    mark.className = `orient ${side}`;
+    mark.dataset.side = side;
+    host.append(mark);
+  });
+  // engine events do not bubble, so listen on the viewport element itself
+  host.addEventListener(Enums.Events.IMAGE_RENDERED, () => overlay(id));
+}
+
+function setupTools() {
+  [CrosshairsTool, WindowLevelTool, ZoomTool, PanTool, LengthTool, StackScrollTool, TrackballRotateTool].forEach(addTool);
+  const mpr = ToolGroupManager.createToolGroup('tg-mpr');
+  [WindowLevelTool, ZoomTool, PanTool, LengthTool, StackScrollTool].forEach((t) => mpr.addTool(t.toolName));
+  mpr.addTool(CrosshairsTool.toolName, {
+    getReferenceLineColor: (id) => PLANE_COLOUR[id],
+    // a gap around the centre keeps the lines off the lesion a jump lands on
+    referenceLinesCenterGapRatio: 0.08,
+  });
+  MPR.forEach((id) => mpr.addViewport(id, 'engine'));
+  mpr.setToolActive(PanTool.toolName, { bindings: [{ mouseButton: MouseBindings.Auxiliary }] });
+  mpr.setToolActive(ZoomTool.toolName, { bindings: [{ mouseButton: MouseBindings.Secondary }] });
+  mpr.setToolActive(StackScrollTool.toolName, { bindings: [{ mouseButton: MouseBindings.Wheel }] });
+  const vr = ToolGroupManager.createToolGroup('tg-3d');
+  [TrackballRotateTool, ZoomTool, PanTool].forEach((t) => vr.addTool(t.toolName));
+  vr.setToolActive(TrackballRotateTool.toolName, { bindings: [{ mouseButton: MouseBindings.Primary }] });
+  vr.setToolActive(PanTool.toolName, { bindings: [{ mouseButton: MouseBindings.Auxiliary }] });
+  vr.setToolActive(ZoomTool.toolName, { bindings: [{ mouseButton: MouseBindings.Secondary }] });
+  vr.addViewport('VR3D', 'engine');
+  state.toolGroup = mpr;
+  state.tools = ['WindowLevel', 'Crosshairs', 'Length', 'Pan', 'Zoom'];
+  activateTool('WindowLevel');
+}
+
+async function loadSegmentation(segBuf) {
+  const result = await adaptersSEG.Cornerstone3D.Segmentation
+    .createFromDICOMSegBuffer(vol.ids, segBuf, { metadataProvider: metaData });
+  const slices = result?.labelMapImages?.[0];
+  if (!slices?.length) throw new Error('the AI segmentation has no slices');
+  const segVolume = await volumeLoader.createAndCacheDerivedLabelmapVolume(VOLUME_ID, { volumeId: SEG_VOLUME_ID });
+  const target = segVolume.voxelManager.getCompleteScalarDataArray();
+  const [cols, rows] = segVolume.dimensions;
+  const sliceLen = cols * rows;
+  // the adapter answers in the order of the ids we gave it; the volume stacks slices by position
+  const order = new Map(vol.volume.imageIds.map((id, k) => [id, k]));
+  slices.forEach((img, i) => {
+    const px = img?.voxelManager?.getScalarData?.() ?? img?.getPixelData?.();
+    if (px && order.has(vol.ids[i])) target.set(px.length === sliceLen ? px : px.subarray(0, sliceLen), order.get(vol.ids[i]) * sliceLen);
+  });
+  segVolume.voxelManager.setCompleteScalarDataArray(target);
+  await segmentation.addSegmentations([{
+    segmentationId: SEG_ID,
+    representation: { type: csToolsEnums.SegmentationRepresentations.Labelmap, data: { volumeId: SEG_VOLUME_ID } },
+  }]);
+  for (const id of MPR) {
+    await segmentation.addSegmentationRepresentations(id, [{ segmentationId: SEG_ID, type: csToolsEnums.SegmentationRepresentations.Labelmap }]);
+    segmentation.config.color.setSegmentIndexColor(id, SEG_ID, 1, AI_COLOUR);
+  }
+  segmentation.config.style.setStyle({ type: csToolsEnums.SegmentationRepresentations.Labelmap }, {
+    renderFill: true, renderFillInactive: true, fillAlpha: 0.35, fillAlphaInactive: 0.35,
+    renderOutline: true, renderOutlineInactive: true, outlineWidth: 2, outlineWidthInactive: 2,
+  });
+  vol.segLoaded = true;
+}
+
+export function setSegVisible(on) {
+  if (!vol.segLoaded) return;
+  vol.segVisible = on;
+  const specifier = { segmentationId: SEG_ID, type: csToolsEnums.SegmentationRepresentations.Labelmap };
+  MPR.forEach((id) => segmentation.config.visibility.setSegmentationRepresentationVisibility(id, specifier, on));
+  state.engine.renderViewports(MPR);
+}
+
+// the loading-completed event can come before every slice is readable, so wait for the data itself
+export function whenLoaded(volume = vol.volume) {
+  const size = volume.dimensions.reduce((a, b) => a * b, 1);
+  const ready = () => volume.loadStatus?.loaded && volume.voxelManager.getScalarDataLength() === size;
+  return new Promise((resolve) => {
+    const check = () => (ready() ? resolve() : setTimeout(check, 300));
+    check();
+  });
+}
+
+function percentiles(pct) {
+  const vm = vol.volume.voxelManager;
+  const n = vm.getScalarDataLength();
+  const step = Math.max(1, Math.floor(n / 200000));
+  const s = [];
+  for (let i = 0; i < n; i += step) s.push(vm.getAtIndex(i));
+  s.sort((x, y) => x - y);
+  return [s[Math.floor((s.length - 1) * pct)], s[Math.floor((s.length - 1) * (1 - pct))]];
+}
+
+export function windowPresets() {
+  return ['Scanner (DICOM)', ...(state.modality === 'CT' ? Object.keys(CT_PRESETS) : ['Auto: tissue', 'Auto: wide'])];
+}
+
+export async function applyWindow(name) {
+  let range;
+  if (CT_PRESETS[name]) {
+    const [w, c] = CT_PRESETS[name];
+    range = { lower: c - w / 2, upper: c + w / 2 };
+  } else if (name.startsWith('Auto')) {
+    await whenLoaded();
+    const [lo, hi] = percentiles(name.endsWith('wide') ? 0.002 : 0.01);
+    range = { lower: lo, upper: hi };
+  } else {
+    const voi = metaData.get('voiLutModule', vol.volume.imageIds[0]);
+    const c = Number([voi?.windowCenter].flat()[0]);
+    const w = Number([voi?.windowWidth].flat()[0]);
+    if (!(w > 0)) return;
+    range = { lower: c - w / 2, upper: c + w / 2 };
+  }
+  MPR.forEach((id) => state.engine.getViewport(id).setProperties({ voiRange: range }));
+  state.engine.renderViewports(MPR);
+}
+
+export async function openVolume(series) {
+  const { seg, scan } = pickSeries(series);
+  if (!scan) throw new Error('this study has no CT or MRI series');
+  vol.ids = scan.instances.flatMap((inst) => imageIds(scan, inst));
+  vol.description = [`Se ${scan.number ?? '—'}`, scan.description].filter(Boolean).join(' · ');
+  [...MPR, 'VR3D'].forEach((id) => {
+    const pane = makePane(id, id === 'VR3D' ? '3D' : id[0] + id.slice(1).toLowerCase(), id);
+    pane.style.gridArea = id;
+  });
+  MPR.forEach(addOrientation);
+  setLayout(LAYOUTS.planes);
+  document.getElementById('vp-VR3D').hidden = true;
+  state.engine = new RenderingEngine('engine');
+  state.engine.setViewports([
+    ...MPR.map((id) => ({
+      viewportId: id, type: ViewportType.ORTHOGRAPHIC, element: document.querySelector(`#vp-${id} .vcanvas`),
+      defaultOptions: { orientation: OrientationAxis[id], background: [0, 0, 0] },
+    })),
+    { viewportId: 'VR3D', type: ViewportType.VOLUME_3D, element: document.querySelector('#vp-VR3D .vcanvas'),
+      defaultOptions: { orientation: OrientationAxis.CORONAL, background: [0, 0, 0] } },
+  ]);
+  vol.volume = await volumeLoader.createAndCacheVolume(VOLUME_ID, { imageIds: vol.ids });
+  vol.volume.load();
+  await setVolumesForViewports(state.engine, [{ volumeId: VOLUME_ID }], MPR);
+  setupTools();
+  state.fit = fitVolume;
+  if (seg) await loadSegmentation(await fetchInstance(seg, seg.instances[0]));
+  return { hasSeg: !!seg };
+}
+
+export function fitVolume() {
+  if (!state.engine) return;
+  state.engine.resize(true, true);
+  state.engine.renderViewports([...MPR, 'VR3D'].filter(visible));
+}
+
+export function resetVolume() {
+  MPR.forEach((id) => {
+    const vp = state.engine.getViewport(id);
+    const before = vp.getCamera().focalPoint;
+    // a silent full reset, then back to the same slice: announcing it would re-centre the crosshairs
+    vp.resetCamera({ suppressEvents: true });
+    const { focalPoint, position, viewPlaneNormal: n } = vp.getCamera();
+    const d = n.reduce((sum, v, a) => sum + v * (before[a] - focalPoint[a]), 0);
+    vp.setCamera({ focalPoint: focalPoint.map((v, a) => v + d * n[a]), position: position.map((v, a) => v + d * n[a]) });
+  });
+  if (vol.with3d) state.engine.getViewport('VR3D').resetCamera();
+  csTools.utilities.triggerAnnotationRenderForViewportIds(MPR);
+  state.engine.renderViewports([...MPR, 'VR3D'].filter(visible));
+}
+
+export function setLayout3d(on) {
+  vol.with3d = on;
+  document.getElementById('vp-VR3D').hidden = !on;
+  setLayout(on ? LAYOUTS.with3d : LAYOUTS.planes);
+  requestAnimationFrame(() => requestAnimationFrame(fitVolume));
+}
+
+export function jumpTo(point) {
+  const crosshairs = ToolGroupManager.getToolGroup('tg-mpr')?.getToolInstance(CrosshairsTool.toolName);
+  // through the crosshairs tool: it re-centres the panes on its own centre, so a bare camera move would snap back
+  crosshairs?.setToolCenter(point);
+  MPR.forEach((id) => {
+    const vp = state.engine.getViewport(id);
+    const { focalPoint, position, viewPlaneNormal: n } = vp.getCamera();
+    const d = n.reduce((sum, v, a) => sum + v * (point[a] - focalPoint[a]), 0);
+    vp.setCamera({ focalPoint: focalPoint.map((v, a) => v + d * n[a]), position: position.map((v, a) => v + d * n[a]) });
+  });
+  state.engine.renderViewports(MPR);
+}
+
+export function describeLesion(item) {
+  const g = item.geometry ?? {};
+  const [rl, ap, si] = (g.extent_mm ?? []).map((v) => Math.round(v));
+  return {
+    where: `${g.slices ?? '?'} slices · ${Number(g.volume_cm3).toPrecision(3)} cm³`,
+    size: `${rl} × ${ap} × ${si} mm (R–L × A–P × S–I)`,
+  };
+}

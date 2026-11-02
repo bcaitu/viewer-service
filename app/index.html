@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniMammo Viewer</title>
+<link rel="stylesheet" href="./src/app.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <span class="brand">OmniMammo</span>
+    <span class="ruo-badge">Research use only</span>
+    <span class="badge" id="modality">—</span>
+    <div class="sep"></div>
+    <div class="group" id="tools">
+      <span class="lbl">Left mouse</span>
+      <button data-tool="WindowLevel" class="on" title="Window / level (W)">W/L</button>
+      <button data-tool="Crosshairs" data-only="volume" title="Click to move the crosshair (C)">Crosshair</button>
+      <button data-tool="Length" title="Measure a length (L)">Length</button>
+      <button data-tool="Pan" title="Pan (P). The middle mouse button always pans.">Pan</button>
+      <button data-tool="Zoom" title="Zoom (Z). The right mouse button always zooms.">Zoom</button>
+    </div>
+    <div class="sep"></div>
+    <div class="group" data-only="volume">
+      <span class="lbl">Window</span>
+      <select id="preset"></select>
+    </div>
+    <div class="group" data-only="volume">
+      <button id="seg-toggle" class="on" aria-pressed="true" title="AI segmentation on / off (H)">AI overlay</button>
+      <button id="show-3d" aria-pressed="false" title="Add a 3D view (3)">3D</button>
+    </div>
+    <button id="info-toggle" class="on" aria-pressed="true" title="Text on the images on / off (I)">Info</button>
+    <button id="reset" title="Reset zoom and pan in every pane (R)">Reset view</button>
+    <button id="help-btn" title="Mouse buttons and keyboard shortcuts (?)">?</button>
+  </header>
+
+  <main>
+    <div id="grid"></div>
+    <aside class="right" data-cy="omni-ai-findings">
+      <div id="ruo">Research use only — not for diagnostic use</div>
+      <div id="context" class="lbl"></div>
+      <div id="warnings"></div>
+      <div id="error" hidden></div>
+      <label class="chk" id="only-accepted-row" hidden><input type="checkbox" id="only-accepted"> Show only accepted findings</label>
+      <div id="findings"></div>
+      <button id="add-lesion" hidden>+ Add a lesion the AI missed</button>
+      <div id="volume-note" class="lbl" hidden>Click a lesion to show it in every plane. Marking a missed lesion in 3D comes later.</div>
+    </aside>
+  </main>
+</div>
+
+<dialog id="help">
+  <h2>Mouse and keyboard</h2>
+  <table>
+    <tr><td>Left drag</td><td>the tool chosen in the toolbar (W/L by default)</td></tr>
+    <tr><td>Right drag</td><td>zoom</td></tr>
+    <tr><td>Middle drag</td><td>pan</td></tr>
+    <tr><td>Wheel</td><td>next / previous slice or frame</td></tr>
+    <tr><td>Double-click</td><td>expand / restore the pane</td></tr>
+    <tr><td>N / Shift+N</td><td>next / previous AI finding</td></tr>
+    <tr><td>W C L P Z</td><td>W/L, crosshair, length, pan, zoom</td></tr>
+    <tr><td>H</td><td>AI overlay on / off (CT, MRI)</td></tr>
+    <tr><td>I</td><td>text on the images on / off</td></tr>
+    <tr><td>R</td><td>reset zoom and pan</td></tr>
+  </table>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+
+<div id="status"><div class="box"><div id="status-text">Starting…</div></div></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
