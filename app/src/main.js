@@ -5,7 +5,8 @@ import { flatPresets, openFlat, paneList, resetFlat } from './flat.js';
 import {
   MPR, VOLUME_PRESETS, applyWindow, openVolume, resetVolume, setScanVisible, setSegOpacity, setSegVisible, vol, windowPresets,
 } from './volume.js';
-import { repaint3d, setTissue, show3d } from './render3d.js';
+import { repaint3d, setLook, setTissue, show3d } from './render3d.js';
+import { LOOK_FOR_WINDOW, looksFor } from './looks.js';
 import { setPresets, toggle3dLayout } from './layout.js';
 import { addSlabControls } from './slab.js';
 import { answer, cancelAdding, startPanel, step } from './panel.js';
@@ -28,16 +29,29 @@ async function apply3d(def) {
   if (on) await show3d().catch((e) => console.error('3D failed', e));
 }
 
-// how see-through the body is in 3D; it does not touch the image contrast
-function tissueSlider() {
+// the 3D view's own controls: which tissue it shows, and how see-through the body is; neither touches the slices' contrast
+function threeDControls() {
   const head = document.querySelector('#vp-VR3D .vhead');
-  head.querySelector('.vmax').insertAdjacentHTML('beforebegin', '<label class="tissue" title="How visible the body tissue is in the 3D view. 0 % shows only the AI lesions. This does not change the image contrast.">Body opacity <input type="range" min="0" max="200" step="10" value="100" aria-label="Body opacity in 3D"><b>100 %</b></label>');
+  head.querySelector('.vmax').insertAdjacentHTML('beforebegin', `<select class="look" aria-label="3D look" title="What the 3D view shows"></select>
+    <label class="tissue" title="How visible the body tissue is in the 3D view. 0 % shows only the AI lesions. This does not change the image contrast.">Body opacity <input type="range" min="0" max="200" step="10" value="100" aria-label="Body opacity in 3D"><b>100 %</b></label>`);
+  const select = head.querySelector('.look');
+  looksFor(state.modality).forEach((l) => select.add(new Option(l.label, l.name)));
   const input = head.querySelector('.tissue input');
+  select.addEventListener('change', () => setLook(select.value));
   input.addEventListener('input', () => {
     head.querySelector('.tissue b').textContent = `${input.value} %`;
     setTissue(Number(input.value) / 100);
   });
-  ['mousedown', 'dblclick'].forEach((t) => input.addEventListener(t, (e) => e.stopPropagation()));
+  [select, input].forEach((n) => ['mousedown', 'dblclick', 'keydown'].forEach((t) => n.addEventListener(t, (e) => e.stopPropagation())));
+  document.addEventListener('omni-look', (e) => {
+    select.value = e.detail.name;
+    input.disabled = e.detail.mip;
+    head.querySelector('.tissue').classList.toggle('off', e.detail.mip);
+  });
+  document.addEventListener('omni-window', (e) => {
+    const name = LOOK_FOR_WINDOW[e.detail.name];
+    if (name && looksFor(state.modality).some((l) => l.name === name)) { select.value = name; setLook(name); }
+  });
 }
 
 async function boot() {
@@ -61,7 +75,7 @@ async function boot() {
     $('#preset').addEventListener('change', () => applyWindow($('#preset').value));
     registerLayer('scan', (on) => { setScanVisible(on); repaint3d(); });
     registerLayer('seg', (on) => { setSegVisible(on); repaint3d(); });
-    tissueSlider();
+    threeDControls();
     addSlabControls();
   } else {
     await openFlat(series, state.modality, () => setPresets(flatPresets(state.modality), { mode: state.modality, apply: () => {} }));

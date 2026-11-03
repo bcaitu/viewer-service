@@ -156,18 +156,24 @@ export function whenLoaded(volume = vol.volume) {
   });
 }
 
-function percentiles(pct) {
+function percentiles(lo, hi) {
   const vm = vol.volume.voxelManager;
   const n = vm.getScalarDataLength();
   const step = Math.max(1, Math.floor(n / 200000));
   const s = [];
   for (let i = 0; i < n; i += step) s.push(vm.getAtIndex(i));
   s.sort((x, y) => x - y);
-  return [s[Math.floor((s.length - 1) * pct)], s[Math.floor((s.length - 1) * (1 - pct))]];
+  return [s[Math.floor((s.length - 1) * lo)], s[Math.floor((s.length - 1) * hi)]];
 }
 
+// MRI has no fixed intensity scale, so its windows come from the scan's own percentiles
+const MR_PRESETS = {
+  'Auto: tissue': [0.01, 0.99], 'Auto: wide': [0.002, 0.998],
+  'Auto: bright (enhancement)': [0.6, 0.999], 'Auto: low signal': [0.005, 0.9],
+};
+
 export function windowPresets() {
-  return ['Scanner (DICOM)', ...(state.modality === 'CT' ? Object.keys(CT_PRESETS) : ['Auto: tissue', 'Auto: wide'])];
+  return ['Scanner (DICOM)', ...Object.keys(state.modality === 'CT' ? CT_PRESETS : MR_PRESETS)];
 }
 
 export async function applyWindow(name) {
@@ -175,9 +181,9 @@ export async function applyWindow(name) {
   if (CT_PRESETS[name]) {
     const [w, c] = CT_PRESETS[name];
     range = { lower: c - w / 2, upper: c + w / 2 };
-  } else if (name.startsWith('Auto')) {
+  } else if (MR_PRESETS[name]) {
     await whenLoaded();
-    const [lo, hi] = percentiles(name.endsWith('wide') ? 0.002 : 0.01);
+    const [lo, hi] = percentiles(...MR_PRESETS[name]);
     range = { lower: lo, upper: hi };
   } else {
     const voi = metaData.get('voiLutModule', vol.volume.imageIds[0]);
@@ -188,6 +194,7 @@ export async function applyWindow(name) {
   }
   MPR.forEach((id) => state.engine.getViewport(id).setProperties({ voiRange: range }));
   state.engine.renderViewports(MPR);
+  document.dispatchEvent(new CustomEvent('omni-window', { detail: { name } }));
 }
 
 export async function openVolume(series, onPanes) {

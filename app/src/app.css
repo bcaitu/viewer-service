@@ -157,6 +157,11 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-sel
 .vhead input[type=range] { flex: 1 1 40px; min-width: 30px; max-width: 340px; height: 14px; margin: 0 4px; accent-color: var(--plane, var(--accent)); cursor: pointer; }
 .vhead .tissue { display: flex; align-items: center; gap: 6px; margin-left: 8px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .vhead .tissue input { width: 110px; flex: none; }
+.vhead .tissue.off { opacity: .45; }
+.vhead .look {
+  flex: none; height: 20px; max-width: 190px; padding: 0 4px; margin-left: 8px; border-radius: 5px; font: inherit; font-size: 11px; font-weight: 600;
+  color: var(--fg); background: var(--surface-2); border: 1px solid var(--line-2); cursor: pointer;
+}
 .vhead .slab {
   height: 20px; padding: 0 4px; margin-left: 4px; border-radius: 5px; font: inherit; font-size: 11px; font-weight: 600;
   color: var(--muted); background: var(--surface-2); border: 1px solid var(--line-2); cursor: pointer;
