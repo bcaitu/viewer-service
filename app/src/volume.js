@@ -1,6 +1,6 @@
 import {
   AngleTool, CrosshairsTool, Enums, LengthTool, MouseBindings, OrientationAxis, PanTool, RenderingEngine, StackScrollTool,
-  ToolGroupManager, TrackballRotateTool, ViewportType, WindowLevelTool, ZoomTool, activateTool, adaptersSEG, addTool,
+  ToolGroupManager, TrackballRotateTool, ViewportType, WindowLevelTool, ZoomTool, adaptersSEG, addTool, setTool,
   csTools, csToolsEnums, metaData, segmentation, setVolumesForViewports, state, volumeLoader,
 } from './engine.js';
 import { fetchInstance, imageIds, info } from './dicomweb.js';
@@ -17,15 +17,17 @@ const AI_COLOUR = [210, 124, 255, 255];
 const CT_PRESETS = {
   'Soft tissue': [400, 40], Mediastinum: [350, 50], Lung: [1500, -600], Bone: [1800, 400], Liver: [150, 60], Brain: [80, 40],
 };
-const SHORT = { AXIAL: 'Ax', CORONAL: 'Cor', SAGITTAL: 'Sag', VR3D: '3D' };
+const SHORT = { AXIAL: 'Axial', CORONAL: 'Coronal', SAGITTAL: 'Sagittal', VR3D: '3D' };
+const SLICES = 'Slices only';
+const WITH3D = 'With 3D';
 export const VOLUME_PRESETS = [
-  { name: 'axial', label: 'Axial focus', cols: [1.5, 1], rows: [1, 1], areas: [['AXIAL', 'CORONAL'], ['AXIAL', 'SAGITTAL']] },
-  { name: 'row', label: 'Three planes in a row', cols: [1, 1, 1], rows: [1], areas: [['AXIAL', 'CORONAL', 'SAGITTAL']] },
-  { name: 'quad', label: 'Planes + 3D (2 × 2)', cols: [1, 1], rows: [1, 1], areas: [['AXIAL', 'VR3D'], ['CORONAL', 'SAGITTAL']] },
-  { name: 'focus3d', label: '3D focus', cols: [2, 1], rows: [1, 1, 1], areas: [['VR3D', 'AXIAL'], ['VR3D', 'CORONAL'], ['VR3D', 'SAGITTAL']] },
-  { name: 'ax3d', label: 'Axial + 3D', cols: [1, 1], rows: [1], areas: [['AXIAL', 'VR3D']] },
-  { name: 'axonly', label: 'Axial only', cols: [1], rows: [1], areas: [['AXIAL']] },
-  { name: 'only3d', label: '3D only', cols: [1], rows: [1], areas: [['VR3D']] },
+  { name: 'axial', group: SLICES, label: 'Large axial', cols: [1.5, 1], rows: [1, 1], areas: [['AXIAL', 'CORONAL'], ['AXIAL', 'SAGITTAL']] },
+  { name: 'row', group: SLICES, label: 'Three side by side', cols: [1, 1, 1], rows: [1], areas: [['AXIAL', 'CORONAL', 'SAGITTAL']] },
+  { name: 'axonly', group: SLICES, label: 'Axial only', cols: [1], rows: [1], areas: [['AXIAL']] },
+  { name: 'quad', group: WITH3D, label: '2 × 2 with 3D', cols: [1, 1], rows: [1, 1], areas: [['AXIAL', 'VR3D'], ['CORONAL', 'SAGITTAL']] },
+  { name: 'focus3d', group: WITH3D, label: 'Large 3D', cols: [2, 1], rows: [1, 1, 1], areas: [['VR3D', 'AXIAL'], ['VR3D', 'CORONAL'], ['VR3D', 'SAGITTAL']] },
+  { name: 'ax3d', group: WITH3D, label: 'Axial + 3D', cols: [1, 1], rows: [1], areas: [['AXIAL', 'VR3D']] },
+  { name: 'only3d', group: WITH3D, label: '3D only', cols: [1], rows: [1], areas: [['VR3D']] },
 ].map((p) => ({ ...p, short: SHORT }));
 const sliders = {};
 const RADIOLOGY = { H: 'S', F: 'I' };
@@ -93,7 +95,7 @@ function setupTools() {
   vr.addViewport('VR3D', 'engine');
   state.toolGroup = mpr;
   state.tools = ['WindowLevel', 'Pan', 'Zoom', 'Crosshairs', 'Length', 'Angle'];
-  activateTool('WindowLevel');
+  setTool('Pointer');
 }
 
 async function loadSegmentation(segBuf) {

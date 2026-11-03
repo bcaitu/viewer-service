@@ -1,6 +1,6 @@
 import {
   AngleTool, Enums, LengthTool, MagnifyTool, MouseBindings, PanTool, RenderingEngine, StackScrollTool, ToolGroupManager,
-  ViewportType, WindowLevelTool, ZoomTool, activateTool, addTool, csUtils, state,
+  ViewportType, WindowLevelTool, ZoomTool, addTool, setTool, csUtils, state,
 } from './engine.js';
 import { imageIds, info } from './dicomweb.js';
 import { BOX_TOOL, FindingBoxTool, where } from './boxes.js';
@@ -21,14 +21,14 @@ function gridFor(n) {
 export function flatPresets(modality) {
   const ids = panes.map((p) => p.id);
   const pick = () => (ids.includes(state.active) ? state.active : panes.find((p) => p.vp)?.id ?? ids[0]);
-  const one = { name: 'one', label: 'Selected image only', make: () => ({ cols: [1], rows: [1], areas: [[pick()]] }) };
-  const pair = (name, label, a, b) => ({ name, label, cols: [1, 1], rows: [1], areas: [[ids[a], ids[b]]] });
+  const one = { name: 'one', group: 'Single image', label: 'Selected image only', make: () => ({ cols: [1], rows: [1], areas: [[pick()]] }) };
+  const pair = (name, label, a, b) => ({ name, group: 'Pairs', label, cols: [1, 1], rows: [1], areas: [[ids[a], ids[b]]] });
   if (modality === 'MG') {
     // the four standard views stay a 2×2 block; any extra images go in columns to its right
     const extra = ids.slice(4);
     const more = range(Math.ceil(extra.length / 2));
     return [
-      { name: 'all', label: 'All views', cols: ones(2 + more.length), rows: [1, 1],
+      { name: 'all', group: 'All views', label: 'All views', cols: ones(2 + more.length), rows: [1, 1],
         areas: [[ids[0], ids[1], ...more.map((k) => extra[2 * k])], [ids[2], ids[3], ...more.map((k) => extra[2 * k + 1] ?? '.')]] },
       pair('cc', 'CC: right + left', 0, 1), pair('mlo', 'MLO: right + left', 2, 3),
       pair('right', 'Right breast: CC + MLO', 0, 2), pair('left', 'Left breast: CC + MLO', 1, 3), one,
@@ -36,7 +36,7 @@ export function flatPresets(modality) {
   }
   const [rows, cols] = gridFor(ids.length);
   const areas = range(rows).map((r) => range(cols).map((c) => ids[r * cols + c] ?? '.'));
-  return [{ name: 'all', label: 'All images', cols: ones(cols), rows: ones(rows), areas }, one];
+  return [{ name: 'all', group: 'All images', label: 'All images', cols: ones(cols), rows: ones(rows), areas }, one];
 }
 
 function plan(series, modality) {
@@ -78,7 +78,7 @@ function setupTools() {
   panes.forEach((p) => p.vp && group.addViewport(p.id, 'engine'));
   state.toolGroup = group;
   state.tools = ['WindowLevel', 'Pan', 'Zoom', 'Magnify', 'Length', 'Angle'];
-  activateTool('WindowLevel');
+  setTool('Pointer');
 }
 
 // chest walls meet in the middle of the screen: a right breast's image edge sits on the pane's right, a left breast's on its left

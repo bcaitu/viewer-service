@@ -1,4 +1,5 @@
 import { state } from './engine.js';
+import { icon } from './icons.js';
 
 const grid = () => document.getElementById('grid');
 
@@ -8,6 +9,15 @@ export function makePane(id, title, cls = '') {
   pane.id = `vp-${id}`;
   pane.innerHTML = `<div class="vhead ${cls}"><span class="vlet"></span><input type="range" class="slice" min="0" value="0" step="1" hidden aria-label="Slice"><span class="vpos"></span></div><div class="vcanvas"></div>`;
   pane.querySelector('.vlet').textContent = title;
+  const max = document.createElement('button');
+  max.className = 'vmax';
+  max.type = 'button';
+  max.innerHTML = icon('expand', 15);
+  max.dataset.tip = 'Enlarge this pane';
+  max.dataset.key = 'Space';
+  max.addEventListener('mousedown', (e) => e.stopPropagation());
+  max.addEventListener('click', (e) => { e.stopPropagation(); toggleMaximize(id); });
+  pane.querySelector('.vhead').append(max);
   ['tl', 'tr', 'bl', 'br'].forEach((c) => {
     const corner = document.createElement('div');
     corner.className = `corner ${c}`;
@@ -24,6 +34,7 @@ export function makePane(id, title, cls = '') {
 export function setActive(id) {
   state.active = id;
   document.querySelectorAll('#grid .vp').forEach((p) => p.classList.toggle('active', p.id === `vp-${id}`));
+  document.dispatchEvent(new CustomEvent('omni-active', { detail: { id } }));
 }
 
 export const paneOf = (node) => node?.closest?.('.vp')?.id?.slice(3) ?? null;
@@ -74,6 +85,11 @@ export function toggleMaximize(id) {
   grid().querySelectorAll('.vp').forEach((v) => v.classList.remove('max'));
   grid().classList.toggle('maximized', !was);
   pane.classList.toggle('max', !was);
+  grid().querySelectorAll('.vmax').forEach((b) => {
+    const big = b.closest('.vp').classList.contains('max');
+    b.innerHTML = icon(big ? 'shrink' : 'expand', 15);
+    b.dataset.tip = big ? 'Back to the layout' : 'Enlarge this pane';
+  });
   requestAnimationFrame(() => requestAnimationFrame(() => { state.fit?.(); window.dispatchEvent(new Event('resize')); }));
 }
 

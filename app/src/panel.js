@@ -1,4 +1,4 @@
-import { MouseBindings, annotation, primaryTool, state } from './engine.js';
+import { MouseBindings, annotation, primaryTool, setTool, state } from './engine.js';
 import { api } from './session.js';
 import { BOX_TOOL, annotationUid, boxMm, drawFindings, onBoxDrawn, onBoxEdited, removeStale, where } from './boxes.js';
 import { locate, showBox, stackViewports } from './flat.js';
@@ -193,7 +193,7 @@ function setAdding(on) {
     group.setToolActive(BOX_TOOL, { bindings: [{ mouseButton: MouseBindings.Primary }] });
   } else if (p.adding) {
     group.setToolPassive(BOX_TOOL);
-    group.setToolActive(p.adding, { bindings: [{ mouseButton: MouseBindings.Primary }] });
+    setTool(p.adding);
     p.adding = null;
   }
   addButton(on);
@@ -227,7 +227,11 @@ export function step(delta) {
   jump(list[(at + delta + list.length) % list.length]);
 }
 
-export const cancelAdding = () => (p.volume ? cancelDrawing() : setAdding(false));
+export function cancelAdding() {
+  if (!p.adding) return false;
+  if (p.volume) cancelDrawing(); else setAdding(false);
+  return true;
+}
 
 export function startPanel(context, items, volume) {
   Object.assign(p, { context, items, volume });

@@ -28,7 +28,7 @@ async function apply3d(def) {
 
 function tissueSlider() {
   const head = document.querySelector('#vp-VR3D .vhead');
-  head.insertAdjacentHTML('beforeend', '<label class="tissue" title="How much body tissue the 3D view shows">Tissue <input type="range" min="0" max="200" value="100" aria-label="Tissue in 3D"></label>');
+  head.querySelector('.vmax').insertAdjacentHTML('beforebegin', '<label class="tissue" title="How much body tissue the 3D view shows">Tissue <input type="range" min="0" max="200" value="100" aria-label="Tissue in 3D"></label>');
   const input = head.querySelector('.tissue input');
   input.addEventListener('input', () => setTissue(Number(input.value) / 100));
   ['mousedown', 'dblclick'].forEach((t) => input.addEventListener(t, (e) => e.stopPropagation()));

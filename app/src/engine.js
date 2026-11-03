@@ -33,14 +33,20 @@ export function setPressed(button, on) {
   button.setAttribute('aria-pressed', String(on));
 }
 
-export function activateTool(name) {
+// 'Pointer' is the plain mouse: the left button changes nothing on the image
+export function setTool(name) {
   const group = state.toolGroup;
-  if (!group || !state.tools.includes(name)) return;
-  state.tools.forEach((t) => { if (t !== name) group.setToolPassive(t); });
-  group.setToolActive(name, { bindings: [{ mouseButton: MouseBindings.Primary }] });
-  document.querySelectorAll('button[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === name));
+  if (!group || (name !== 'Pointer' && !state.tools.includes(name))) return;
+  state.tools.forEach((t) => group.setToolPassive(t));
+  if (name !== 'Pointer') group.setToolActive(name, { bindings: [{ mouseButton: MouseBindings.Primary }] });
+  state.tool = name;
+  document.querySelectorAll('button[data-tool]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.tool === name);
+    b.setAttribute('aria-pressed', String(b.dataset.tool === name));
+  });
 }
 
-export function primaryTool() {
-  return document.querySelector('button[data-tool].on')?.dataset.tool ?? 'WindowLevel';
-}
+// a second click on the tool in use puts it down again
+export const activateTool = (name) => setTool(state.tool === name ? 'Pointer' : name);
+
+export const primaryTool = () => state.tool ?? 'Pointer';

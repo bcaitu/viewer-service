@@ -16,6 +16,8 @@
     <span class="chip modality" id="modality">—</span>
 
     <div class="tgroup" role="toolbar" aria-label="Mouse tools">
+      <button class="tb on" data-tool="Pointer" data-icon="pointer" data-tip="Plain mouse (no tool)" data-key="Esc" aria-pressed="true"></button>
+      <span class="tsep"></span>
       <button class="tb" data-tool="WindowLevel" data-icon="wl" data-tip="Contrast / brightness" data-key="W"></button>
       <button class="tb" data-tool="Pan" data-icon="pan" data-tip="Move image" data-key="P"></button>
       <button class="tb" data-tool="Zoom" data-icon="zoom" data-tip="Zoom" data-key="Z"></button>
@@ -33,11 +35,14 @@
       <button class="tb" data-action="fit" data-icon="fit" data-tip="Fit and reset view" data-key="0"></button>
     </div>
 
+    <div class="menuwrap">
+      <button class="tbtext" data-action="layout" data-tip="Choose how the panes are arranged" data-key="V" aria-haspopup="true">
+        <span data-icon="grid"></span><span class="tblabel">Layout:</span><b id="layout-name">—</b><span data-icon="chevdown" data-size="14"></span>
+      </button>
+      <div id="layouts" role="menu" hidden></div>
+    </div>
+
     <div class="tgroup" role="toolbar" aria-label="Display">
-      <div class="menuwrap">
-        <button class="tb" data-action="layout" data-icon="grid" data-tip="Pane layout" data-key="V" aria-haspopup="true"></button>
-        <div id="layouts" role="menu" hidden></div>
-      </div>
       <button class="tb on" data-action="ai" data-icon="ai" data-tip="AI marks on / off" data-key="A" aria-pressed="true"></button>
       <button class="tb on" data-action="text" data-icon="text" data-tip="Text on images on / off" data-key="T" aria-pressed="true"></button>
       <button class="tb" data-action="3d" data-only="volume" data-icon="cube" data-tip="3D view" data-key="3" aria-pressed="false"></button>
@@ -52,10 +57,10 @@
 
   <main>
     <aside id="side" aria-label="Study and files">
-      <div class="shead">
-        <div class="stitle">Study</div>
+      <details class="shead">
+        <summary><span data-icon="chevron" data-size="14"></span><div><div class="stitle">Study</div><div class="ssum" id="study-sum"></div></div></summary>
         <dl id="study-facts"></dl>
-      </div>
+      </details>
       <div class="ssec">Files</div>
       <div id="files"></div>
     </aside>
@@ -102,7 +107,7 @@
         <dt><kbd>Ctrl</kbd> + wheel</dt><dd>zoom at the cursor</dd>
         <dt><kbd>Shift</kbd> + wheel</dt><dd>contrast</dd>
         <dt><kbd>Alt</kbd> + wheel</dt><dd>brightness</dd>
-        <dt>Double-click</dt><dd>enlarge / restore the pane</dd>
+        <dt>Double-click</dt><dd>enlarge / restore the pane (or its ⤢ button)</dd>
         <dt>Drag a border</dt><dd>resize the panes; double-click it to make them equal</dd>
         <dt>Header slider</dt><dd>go to any slice or frame</dd>
       </dl>
@@ -115,6 +120,8 @@
         <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>slice or frame; <kbd>PgUp</kbd> <kbd>PgDn</kbd> by 10</dd>
         <dt><kbd>←</kbd> <kbd>→</kbd> or <kbd>N</kbd></dt><dd>previous / next AI finding</dd>
         <dt><kbd>Space</kbd></dt><dd>enlarge / restore the pane</dd>
+        <dt><kbd>Esc</kbd></dt><dd>close menus, then put the tool down (plain mouse)</dd>
+        <dt>Click a tool again</dt><dd>puts it down: back to the plain mouse</dd>
         <dt><kbd>W</kbd> <kbd>P</kbd> <kbd>Z</kbd> <kbd>M</kbd> <kbd>C</kbd></dt><dd>contrast, move, zoom, magnifier, crosshair</dd>
         <dt><kbd>L</kbd> <kbd>G</kbd></dt><dd>measure length, angle</dd>
         <dt><kbd>I</kbd> <kbd>F</kbd> <kbd>R</kbd></dt><dd>invert, flip, rotate</dd>

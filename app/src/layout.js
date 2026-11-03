@@ -129,12 +129,14 @@ function use(preset, sizes) {
   requestAnimationFrame(() => requestAnimationFrame(() => { placeBars(); state.fit?.(); }));
   remember();
   document.querySelectorAll('#layouts .lay').forEach((b) => b.classList.toggle('on', b.dataset.name === current.name));
+  const name = document.getElementById('layout-name');
+  if (name) name.textContent = current.label;
   onApply(current);
 }
 
 function preview(def) {
   const box = document.createElement('div');
-  box.className = 'mini';
+  box.className = 'lmini';
   box.style.gridTemplateColumns = def.cols.map((f) => `${f}fr`).join(' ');
   box.style.gridTemplateRows = def.rows.map((f) => `${f}fr`).join(' ');
   box.style.gridTemplateAreas = def.areas.map((r) => `"${r.join(' ')}"`).join(' ');
@@ -148,16 +150,34 @@ function preview(def) {
   return box;
 }
 
+function choice(p) {
+  const b = document.createElement('button');
+  b.className = 'lay';
+  b.dataset.name = p.name;
+  b.setAttribute('role', 'menuitemradio');
+  b.append(preview(p.make ? p.make() : p), Object.assign(document.createElement('span'), { className: 'lname', textContent: p.label }));
+  b.addEventListener('click', () => { use(p, null); toggleLayoutMenu(false); });
+  return b;
+}
+
 function menu() {
   const host = document.getElementById('layouts');
-  host.replaceChildren(...presets.map((p) => {
-    const b = document.createElement('button');
-    b.className = 'lay';
-    b.dataset.name = p.name;
-    b.append(preview(p.make ? p.make() : p), Object.assign(document.createElement('span'), { textContent: p.label }));
-    b.addEventListener('click', () => { use(p, null); toggleLayoutMenu(false); });
-    return b;
-  }));
+  const head = document.createElement('div');
+  head.className = 'lhead';
+  head.innerHTML = '<b>Pane layout</b><span>Pick how the images are arranged on the screen.</span>';
+  const groups = [...new Set(presets.map((p) => p.group))].flatMap((g) => {
+    const title = Object.assign(document.createElement('div'), { className: 'lgroup', textContent: g });
+    const list = Object.assign(document.createElement('div'), { className: 'lgrid' });
+    list.append(...presets.filter((p) => p.group === g).map(choice));
+    return [title, list];
+  });
+  const foot = document.createElement('div');
+  foot.className = 'lfoot';
+  foot.innerHTML = '<span>To resize, drag the line between two panes. Double-click the line to make both sides equal.</span>';
+  const equal = Object.assign(document.createElement('button'), { className: 'lbtn', type: 'button', textContent: 'Equal sizes' });
+  equal.addEventListener('click', () => { use(presets.find((p) => p.name === current.name), null); toggleLayoutMenu(false); });
+  foot.append(equal);
+  host.replaceChildren(head, ...groups, foot);
 }
 
 export function toggleLayoutMenu(force) {
@@ -166,7 +186,10 @@ export function toggleLayoutMenu(force) {
   if (open) menu();
   host.hidden = !open;
   document.querySelector('button[data-action="layout"]')?.classList.toggle('on', open);
-  if (open) document.querySelectorAll('#layouts .lay').forEach((b) => b.classList.toggle('on', b.dataset.name === current?.name));
+  if (open) document.querySelectorAll('#layouts .lay').forEach((b) => {
+    b.classList.toggle('on', b.dataset.name === current?.name);
+    b.setAttribute('aria-checked', String(b.dataset.name === current?.name));
+  });
 }
 
 export function setPresets(list, { mode, apply }) {

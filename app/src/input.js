@@ -1,8 +1,9 @@
-import { activateTool, setPressed, state } from './engine.js';
+import { activateTool, setPressed, setTool, state } from './engine.js';
 import { animate, zoomNow, zoomTarget } from './camera.js';
 import { paneOf, toggleMaximize, visible } from './panes.js';
 import { toggleLayoutMenu } from './layout.js';
 
+const button = (action) => document.querySelector(`button[data-action="${action}"]`);
 const TOOL_KEYS = { w: 'WindowLevel', p: 'Pan', z: 'Zoom', m: 'Magnify', c: 'Crosshairs', l: 'Length', g: 'Angle' };
 let cfg = null;
 
@@ -45,11 +46,19 @@ function scroll(ids, step) {
   });
 }
 
+// invert and flip stay pressed while the pane in hand shows them, so a second click visibly undoes them
+export function refreshView() {
+  const vps = targets(false).map(vpOf).filter(Boolean);
+  if (!vps.length) return;
+  setPressed(button('invert'), vps.every((vp) => vp.getProperties().invert));
+  setPressed(button('flip'), vps.every((vp) => vp.getCamera().flipHorizontal));
+}
+
 const ACTIONS = {
-  invert: (ids) => each(ids, (vp) => vp.setProperties({ invert: !vp.getProperties().invert })),
-  flip: (ids) => each(ids, (vp) => vp.flip({ flipHorizontal: true })),
+  invert: (ids) => { each(ids, (vp) => vp.setProperties({ invert: !vp.getProperties().invert })); refreshView(); },
+  flip: (ids) => { each(ids, (vp) => vp.flip({ flipHorizontal: true })); refreshView(); },
   rotate: (ids) => each(ids, (vp) => vp.setRotation((((vp.getViewPresentation().rotation ?? 0) + 90) % 360))),
-  fit: () => cfg.fit(),
+  fit: () => { cfg.fit(); setTimeout(refreshView, 50); },
   ai: () => cfg.marks(),
   side: (_, b) => {
     setPressed(b, !document.body.classList.toggle('no-side'));
@@ -62,12 +71,10 @@ const ACTIONS = {
   fullscreen: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 };
 
-const button = (action) => document.querySelector(`button[data-action="${action}"]`);
-
 function zoomKey(key) {
   const id = state.hovered || state.active;
   const ids = anyVp(id) ? [id] : allIds();
-  if (key === '0') { cfg.fit(ids); return; }
+  if (key === '0') { cfg.fit(ids); setTimeout(refreshView, 50); return; }
   const factor = key === '-' || key === '_' ? 0.8 : 1.25;
   ids.map(anyVp).filter(Boolean).forEach((vp) => animate(vp, zoomTarget(vp, factor)));
 }
@@ -90,14 +97,16 @@ function onKey(e) {
     home: () => scroll(targets(true), 'first'), end: () => scroll(targets(true), 'last'),
     ' ': () => { const id = state.hovered || state.active; if (id) toggleMaximize(id); },
     i: () => ACTIONS.invert(targets(true)), f: () => ACTIONS.flip(targets(true)), r: () => ACTIONS.rotate(targets(true)),
-    0: () => cfg.fit(), a: () => button('ai').click(), t: () => button('text').click(), 3: () => cfg.volume && button('3d').click(),
+    0: () => ACTIONS.fit(), a: () => button('ai').click(), t: () => button('text').click(), 3: () => cfg.volume && button('3d').click(),
     s: () => button('side').click(), v: () => toggleLayoutMenu(),
     '?': () => ACTIONS.help(),
     escape: () => {
+      // one thing at a time: the open menu, a drawing in progress, an enlarged pane, and last the tool itself
       const max = document.querySelector('#grid .vp.max');
-      if (max) toggleMaximize(paneOf(max));
-      toggleLayoutMenu(false);
-      cfg.escape?.();
+      if (!document.getElementById('layouts').hidden) toggleLayoutMenu(false);
+      else if (cfg.escape?.()) return;
+      else if (max) toggleMaximize(paneOf(max));
+      else setTool('Pointer');
     },
   }[lower];
   if (key) { e.preventDefault(); key(); }
@@ -130,6 +139,7 @@ export function wireInput(config) {
   document.querySelectorAll('button[data-tool]').forEach((b) => b.addEventListener('click', () => activateTool(b.dataset.tool)));
   document.querySelectorAll('button[data-action]').forEach((b) => b.addEventListener('click', () => ACTIONS[b.dataset.action]?.(targets(false), b)));
   document.addEventListener('keydown', onKey);
+  document.addEventListener('omni-active', refreshView);
   document.getElementById('grid').addEventListener('wheel', onWheel, { capture: true, passive: false });
   let timer;
   window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => state.fit?.(), 120); });
