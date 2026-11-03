@@ -5,10 +5,10 @@ import { locate, showBox, stackViewports } from './flat.js';
 import { jumpTo, scanSop } from './volume.js';
 import { focus3d } from './render3d.js';
 import { cancelDrawing, drawNewBox, fromFlat, setBoxes, toFlat } from './box3d.js';
-import { icon } from './icons.js';
 import { card } from './cards.js';
 import { box3dOf, factsOf, sizeOf } from './facts.js';
 import { layers, registerLayer } from './layers.js';
+import { header, showError, toast } from './panelhead.js';
 
 const MARK = { accept: ' ✓', reject: ' ✗', adjust: ' ✓', uncertain: ' ?', added: '' };
 const FILTERS = {
@@ -23,21 +23,6 @@ const p = {
   opened: performance.now(), focusAt: performance.now(), lastAt: performance.now(),
 };
 const $ = (s) => document.querySelector(s);
-let toastTimer;
-
-function toast(text) {
-  const t = $('#toast');
-  t.innerHTML = icon('check', 15);
-  t.append(text);
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
-}
-
-function showError(text) {
-  $('#error').hidden = !text;
-  $('#error').textContent = text;
-}
 
 function titled() {
   let ai = 0;
@@ -49,40 +34,6 @@ function titled() {
     return { ...i, title, onImage: `${title}${MARK[i.decision] ?? ''}${conf}`, visible };
   });
   return p.sort === 'size' ? [...list].sort((a, b) => sizeOf(b) - sizeOf(a)) : list;
-}
-
-function modelLine(ai) {
-  const box = $('#pmodel');
-  box.replaceChildren();
-  if (!ai) { box.textContent = 'No AI result for this study yet'; return; }
-  const version = String(ai.version ?? '').trim();
-  const known = version && !['unknown', 'none', 'null'].includes(version.toLowerCase());
-  box.append(`${ai.model ?? 'Unnamed model'} · ${known ? `version ${version}` : 'version not recorded'}`);
-  box.title = Object.entries(ai.details ?? {}).map(([k, v]) => `${k}: ${v}`).join('\n');
-  if (!known) {
-    const warn = document.createElement('div');
-    warn.className = 'modelwarn';
-    warn.textContent = 'Decisions on this study cannot be traced to an exact model version.';
-    box.append(warn);
-  }
-}
-
-function header(ai) {
-  const { context } = p;
-  const decided = ai.filter((i) => i.decision).length;
-  $('#pcount').textContent = ai.length;
-  modelLine(context.ai);
-  $('#pbar').style.width = ai.length ? `${(100 * decided) / ai.length}%` : '0';
-  $('.progress').classList.toggle('done', ai.length > 0 && decided === ai.length);
-  $('#plabel').textContent = !ai.length ? '' : decided === ai.length ? `All ${ai.length} findings reviewed` : `${decided} of ${ai.length} reviewed`;
-  $('#reviewer').textContent = `Reviewer: ${context.reviewer?.name ?? '—'}`;
-  $('#notices').replaceChildren(...(context.ai?.warnings ?? []).map((w) => {
-    const n = document.createElement('div');
-    n.className = 'notice';
-    n.innerHTML = icon('warn', 16);
-    n.append(w);
-    return n;
-  }));
 }
 
 function clearPending(i) {
@@ -133,7 +84,7 @@ function view3dBoxes(list) {
 
 export function render() {
   const list = titled();
-  header(list.filter((i) => i.source === 'ai'));
+  header(p.context, list.filter((i) => i.source === 'ai'));
   const shown = list.filter((i) => FILTERS[p.filter](i));
   $('#findings').replaceChildren(...shown.map((i) => card(i, {
     facts: factsOf(i), active: p.active === i.key, editing: p.editing === i.key, saving: p.saving === i.key,
