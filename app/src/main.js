@@ -10,7 +10,8 @@ import { setPresets, toggle3dLayout } from './layout.js';
 import { addSlabControls } from './slab.js';
 import { answer, cancelAdding, startPanel, step } from './panel.js';
 import { startStudy } from './study.js';
-import { registerLayer, setLayer, toggleLayer } from './layers.js';
+import { layers, registerLayer, setLayer, toggleLayer } from './layers.js';
+import { wireSidebars } from './sidebars.js';
 import { decorate } from './icons.js';
 import { wireInput } from './input.js';
 
@@ -27,11 +28,15 @@ async function apply3d(def) {
   if (on) await show3d().catch((e) => console.error('3D failed', e));
 }
 
+// how see-through the body is in 3D; it does not touch the image contrast
 function tissueSlider() {
   const head = document.querySelector('#vp-VR3D .vhead');
-  head.querySelector('.vmax').insertAdjacentHTML('beforebegin', '<label class="tissue" title="How much body tissue the 3D view shows">Tissue <input type="range" min="0" max="200" value="100" aria-label="Tissue in 3D"></label>');
+  head.querySelector('.vmax').insertAdjacentHTML('beforebegin', '<label class="tissue" title="How visible the body tissue is in the 3D view. 0 % shows only the AI lesions. This does not change the image contrast.">Body opacity <input type="range" min="0" max="200" step="10" value="100" aria-label="Body opacity in 3D"><b>100 %</b></label>');
   const input = head.querySelector('.tissue input');
-  input.addEventListener('input', () => setTissue(Number(input.value) / 100));
+  input.addEventListener('input', () => {
+    head.querySelector('.tissue b').textContent = `${input.value} %`;
+    setTissue(Number(input.value) / 100);
+  });
   ['mousedown', 'dblclick'].forEach((t) => input.addEventListener(t, (e) => e.stopPropagation()));
 }
 
@@ -62,6 +67,8 @@ async function boot() {
     await openFlat(series, state.modality, () => setPresets(flatPresets(state.modality), { mode: state.modality, apply: () => {} }));
   }
   const aiLayer = volume ? 'seg' : 'marks';
+  let aiBefore = layers[aiLayer];
+  wireSidebars();
   document.addEventListener('omni-layer', (e) => {
     if (e.detail.name === aiLayer) setPressed($('button[data-action="ai"]'), e.detail.on);
   });
@@ -74,6 +81,10 @@ async function boot() {
     fit: (ids) => (volume ? resetVolume() : resetFlat(ids)),
     step,
     marks: () => toggleLayer(aiLayer),
+    // scan only hides the AI marks too, and brings back whatever the doctor had before
+    scanOnly: (on) => {
+      if (on) { aiBefore = layers[aiLayer]; setLayer(aiLayer, false); } else setLayer(aiLayer, aiBefore);
+    },
     toggle3d: async () => toggle3dLayout(),
     escape: cancelAdding,
     answer,

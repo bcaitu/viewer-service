@@ -1,4 +1,4 @@
-#side { min-width: 0; min-height: 0; overflow: hidden auto; background: var(--surface); border-right: 1px solid var(--line); }
+#side { min-width: 0; min-height: 0; overflow: hidden auto !important; background: var(--surface); border-right: 1px solid var(--line); }
 body.no-side #side { border-right: 0; }
 .shead { border-bottom: 1px solid var(--line); }
 .shead summary { display: flex; align-items: flex-start; gap: 6px; padding: 11px 12px; cursor: pointer; list-style: none; }

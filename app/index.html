@@ -51,6 +51,8 @@
 
     <div class="spacer"></div>
     <span class="chip ruo">Research use only</span>
+    <button class="tb tip-end" data-action="scanonly" data-icon="scan" data-tip="Scan only: hide panels and AI marks" data-key="Shift+S" aria-pressed="false"></button>
+    <button class="tb on tip-end" data-action="panel" data-icon="panelright" data-tip="AI findings panel" data-key="D" aria-pressed="true"></button>
     <button class="tb tip-end" data-action="fullscreen" data-icon="fullscreen" data-tip="Full screen" data-key="F11"></button>
     <button class="tb tip-end" data-action="help" data-icon="help" data-tip="Mouse and keyboard" data-key="?"></button>
   </header>
@@ -110,6 +112,7 @@
         <dt><kbd>Ctrl</kbd> + wheel</dt><dd>zoom at the cursor</dd>
         <dt><kbd>Shift</kbd> + wheel</dt><dd>contrast</dd>
         <dt><kbd>Alt</kbd> + wheel</dt><dd>brightness</dd>
+        <dt>Trackpad</dt><dd>pinch to zoom; two fingers move the image, or step through slices on CT, MRI and clips</dd>
         <dt>Double-click</dt><dd>enlarge / restore the pane (or its ⤢ button)</dd>
         <dt>Drag a border</dt><dd>resize the panes; double-click it to make them equal</dd>
         <dt>Header slider</dt><dd>go to any slice or frame</dd>
@@ -130,7 +133,8 @@
         <dt><kbd>L</kbd> <kbd>G</kbd></dt><dd>measure length, angle</dd>
         <dt><kbd>I</kbd> <kbd>F</kbd> <kbd>Shift</kbd>+<kbd>R</kbd></dt><dd>invert, flip, rotate</dd>
         <dt><kbd>H</kbd> <kbd>T</kbd> <kbd>3</kbd></dt><dd>AI marks, text, 3D</dd>
-        <dt><kbd>S</kbd></dt><dd>study and files panel with DICOM tags</dd>
+        <dt><kbd>S</kbd> <kbd>D</kbd></dt><dd>study panel, AI findings panel (drag their inner edge to resize)</dd>
+        <dt><kbd>Shift</kbd>+<kbd>S</kbd></dt><dd>scan only: hide both panels and the AI marks</dd>
         <dt><kbd>V</kbd></dt><dd>choose the pane layout</dd>
       </dl>
     </section>

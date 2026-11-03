@@ -65,6 +65,17 @@ const ACTIONS = {
     setPressed(b, !document.body.classList.toggle('no-side'));
     setTimeout(() => state.fit?.(), 220);
   },
+  panel: (_, b) => {
+    setPressed(b, !document.body.classList.toggle('no-panel'));
+    setTimeout(() => state.fit?.(), 220);
+  },
+  scanonly: (_, b) => {
+    const on = !document.body.classList.contains('scan-only');
+    document.body.classList.toggle('scan-only', on);
+    setPressed(b, on);
+    cfg.scanOnly(on);
+    setTimeout(() => state.fit?.(), 220);
+  },
   text: (_, b) => setPressed(b, !document.body.classList.toggle('no-text')),
   '3d': (_, b) => cfg.toggle3d().then((on) => setPressed(b, on)),
   help: () => document.getElementById('help').showModal(),
@@ -101,13 +112,14 @@ function onKey(e) {
     i: () => ACTIONS.invert(targets(true)), f: () => ACTIONS.flip(targets(true)), r: () => ACTIONS.rotate(targets(true)),
     h: () => button('ai').click(),
     0: () => ACTIONS.fit(), t: () => button('text').click(), 3: () => cfg.volume && button('3d').click(),
-    s: () => button('side').click(), v: () => toggleLayoutMenu(),
+    s: () => button(e.shiftKey ? 'scanonly' : 'side').click(), d: () => button('panel').click(), v: () => toggleLayoutMenu(),
     '?': () => ACTIONS.help(),
     escape: () => {
       // one thing at a time: the open menu, a drawing in progress, an enlarged pane, and last the tool itself
       const max = document.querySelector('#grid .vp.max');
       if (!document.getElementById('layouts').hidden) toggleLayoutMenu(false);
       else if (cfg.escape?.()) return;
+      else if (document.body.classList.contains('scan-only')) button('scanonly').click();
       else if (max) toggleMaximize(paneOf(max));
       else setTool('Pointer');
     },
@@ -115,15 +127,47 @@ function onKey(e) {
   if (key) { e.preventDefault(); key(); }
 }
 
+// a trackpad sends many small, often sideways or fractional, scroll steps; a mouse wheel sends whole notches
+function isTrackpad(e) {
+  if (e.deltaMode !== 0) return false;
+  if (e.wheelDeltaY) return e.deltaX !== 0 || Math.abs(e.wheelDeltaY) % 120 !== 0 || e.wheelDeltaY === -3 * e.deltaY;
+  return e.deltaX !== 0 || !Number.isInteger(e.deltaY) || Math.abs(e.deltaY) < 40;
+}
+
+function pan(vp, dx, dy) {
+  const middle = [vp.element.clientWidth / 2, vp.element.clientHeight / 2];
+  const a = vp.canvasToWorld(middle);
+  const b = vp.canvasToWorld([middle[0] + dx, middle[1] + dy]);
+  const { focalPoint, position } = vp.getCamera();
+  vp.setCamera({ focalPoint: focalPoint.map((v, i) => v + b[i] - a[i]), position: position.map((v, i) => v + b[i] - a[i]) });
+  vp.render();
+}
+
+const swipe = { id: null, sum: 0 };
+const SWIPE_PX_PER_SLICE = 24;
+
 function onWheel(e) {
   const id = paneOf(e.target);
   const vp = anyVp(id);
   if (!vp) return;
+  const pad = isTrackpad(e);
   const d = delta(e);
-  const single = vp.type === 'stack' && vp.getImageIds().length < 2;
-  // the 3D view has no slices, so its wheel always zooms
-  if (vp.type === 'volume3d' || e.ctrlKey || e.metaKey || (single && !e.shiftKey && !e.altKey)) {
-    const r = vp.element.getBoundingClientRect();
+  const stacked = vp.type === 'orthographic' || (vp.type === 'stack' && vp.getImageIds().length > 1);
+  const r = vp.element.getBoundingClientRect();
+  if (e.ctrlKey || e.metaKey) {
+    // a trackpad pinch arrives as Ctrl + wheel, in much smaller steps than a mouse notch
+    zoomNow(vp, Math.exp(-d * (pad ? 0.01 : 0.0015)), [e.clientX - r.left, e.clientY - r.top]);
+  } else if (pad && !e.shiftKey && !e.altKey) {
+    if (stacked && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+      // two fingers up or down step through the slices at a steady pace, not one slice per tiny event
+      if (swipe.id !== id) Object.assign(swipe, { id, sum: 0 });
+      swipe.sum += e.deltaY;
+      const n = Math.trunc(swipe.sum / SWIPE_PX_PER_SLICE);
+      if (n) { swipe.sum -= n * SWIPE_PX_PER_SLICE; scroll([id], n); }
+    } else {
+      pan(vp, e.deltaX, e.deltaY);
+    }
+  } else if (vp.type === 'volume3d' || (!stacked && !e.shiftKey && !e.altKey)) {
     zoomNow(vp, Math.exp(-d * 0.0015), [e.clientX - r.left, e.clientY - r.top]);
   } else if (e.shiftKey) {
     voi([id], (w, c) => [Math.max(1, w * Math.exp(d * 0.0015)), c]);

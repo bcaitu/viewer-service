@@ -61,8 +61,19 @@ button, select { font: inherit; color: inherit; }
 .tip-end[data-tip]:hover::after { transform: translate(0, 0); }
 
 /* panes */
-main { display: grid; grid-template-columns: 228px minmax(0, 1fr) 340px; min-height: 0; transition: grid-template-columns .2s var(--ease); }
-body.no-side main { grid-template-columns: 0 minmax(0, 1fr) 340px; }
+main {
+  --sw: var(--side-w, 228px); --pw: var(--panel-w, 340px);
+  display: grid; grid-template-columns: var(--sw) minmax(0, 1fr) var(--pw); min-height: 0;
+  transition: grid-template-columns .2s var(--ease);
+}
+body.no-side main, body.scan-only main { --sw: 0px; }
+body.no-panel main, body.scan-only main { --pw: 0px; }
+#side, #panel { position: relative; overflow: hidden; }
+body.no-side #side, body.no-panel #panel, body.scan-only #side, body.scan-only #panel { border: 0; }
+.pedge { position: absolute; top: 0; bottom: 0; z-index: 8; width: 7px; cursor: col-resize; }
+.pedge.side { right: 0; } .pedge.panel { left: 0; }
+.pedge::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: var(--accent); opacity: 0; transition: opacity .15s var(--ease); }
+.pedge:hover::after { opacity: 1; }
 #grid { position: relative; display: grid; gap: 2px; background: var(--line); min-height: 0; min-width: 0; }
 
 /* borders between panes: drag to resize */
@@ -217,3 +228,4 @@ kbd {
 }
 dialog#help form { margin-top: 18px; text-align: right; }
 .btn { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface-3); cursor: pointer; }
+body.scan-only button[data-action="side"], body.scan-only button[data-action="panel"] { background: transparent; color: var(--muted); box-shadow: none; }

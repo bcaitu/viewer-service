@@ -116,6 +116,8 @@ function draw(id) {
     const at = (pu, pv) => { const w = [0, 0, 0]; w[a] = slice; w[u] = pu; w[v] = pv; return vp.worldToCanvas(w); };
     const p = [at(b.box.lo[u], b.box.lo[v]), at(b.box.hi[u], b.box.lo[v]), at(b.box.hi[u], b.box.hi[v]), at(b.box.lo[u], b.box.hi[v])];
     const inside = slice >= b.box.lo[a] && slice <= b.box.hi[a];
+    // a finding is marked only on the slices it occupies; while being corrected it stays visible to show its extent
+    if (!inside && !b.editing) return;
     const shape = node('polygon', {
       points: p.map((q) => q.join(',')).join(' '),
       class: `box ${b.kind} ${b.status ?? ''} ${inside ? 'in' : 'out'} ${b.editing ? 'editing' : ''}`,
