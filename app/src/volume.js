@@ -4,7 +4,7 @@ import {
   csTools, csToolsEnums, metaData, segmentation, setVolumesForViewports, state, volumeLoader,
 } from './engine.js';
 import { fetchInstance, imageIds, info } from './dicomweb.js';
-import { corner, headText, makePane, scaleBar, setLayout, visible } from './panes.js';
+import { bindSlider, corner, headText, makePane, scaleBar, visible } from './panes.js';
 
 export const MPR = ['AXIAL', 'CORONAL', 'SAGITTAL'];
 export const VOLUME_ID = 'cornerstoneStreamingImageVolume:SCAN';
@@ -17,10 +17,17 @@ const AI_COLOUR = [210, 124, 255, 255];
 const CT_PRESETS = {
   'Soft tissue': [400, 40], Mediastinum: [350, 50], Lung: [1500, -600], Bone: [1800, 400], Liver: [150, 60], Brain: [80, 40],
 };
-const LAYOUTS = {
-  planes: { cols: 'minmax(0, 1.5fr) minmax(0, 1fr)', rows: 'repeat(2, minmax(0, 1fr))', areas: '"AXIAL CORONAL" "AXIAL SAGITTAL"' },
-  with3d: { cols: 'repeat(2, minmax(0, 1fr))', rows: 'repeat(2, minmax(0, 1fr))', areas: '"AXIAL VR3D" "CORONAL SAGITTAL"' },
-};
+const SHORT = { AXIAL: 'Ax', CORONAL: 'Cor', SAGITTAL: 'Sag', VR3D: '3D' };
+export const VOLUME_PRESETS = [
+  { name: 'axial', label: 'Axial focus', cols: [1.5, 1], rows: [1, 1], areas: [['AXIAL', 'CORONAL'], ['AXIAL', 'SAGITTAL']] },
+  { name: 'row', label: 'Three planes in a row', cols: [1, 1, 1], rows: [1], areas: [['AXIAL', 'CORONAL', 'SAGITTAL']] },
+  { name: 'quad', label: 'Planes + 3D (2 × 2)', cols: [1, 1], rows: [1, 1], areas: [['AXIAL', 'VR3D'], ['CORONAL', 'SAGITTAL']] },
+  { name: 'focus3d', label: '3D focus', cols: [2, 1], rows: [1, 1, 1], areas: [['VR3D', 'AXIAL'], ['VR3D', 'CORONAL'], ['VR3D', 'SAGITTAL']] },
+  { name: 'ax3d', label: 'Axial + 3D', cols: [1, 1], rows: [1], areas: [['AXIAL', 'VR3D']] },
+  { name: 'axonly', label: 'Axial only', cols: [1], rows: [1], areas: [['AXIAL']] },
+  { name: 'only3d', label: '3D only', cols: [1], rows: [1], areas: [['VR3D']] },
+].map((p) => ({ ...p, short: SHORT }));
+const sliders = {};
 const RADIOLOGY = { H: 'S', F: 'I' };
 export const vol = { volume: null, ids: [], segLoaded: false, segVisible: true, with3d: false, description: '' };
 
@@ -50,6 +57,7 @@ function overlay(id) {
   corner(id, 'tl', [vol.description]);
   corner(id, 'br', [slice, pos, voi && `W ${Math.round(voi.upper - voi.lower)}  L ${Math.round((voi.upper + voi.lower) / 2)}`, scaleBar(vp)]);
   headText(id, `${slice} · ${pos}`);
+  sliders[id]?.();
 }
 
 function addOrientation(id) {
@@ -179,20 +187,17 @@ export async function applyWindow(name) {
   state.engine.renderViewports(MPR);
 }
 
-export async function openVolume(series) {
+export async function openVolume(series, onPanes) {
   const { seg, scan } = pickSeries(series);
   if (!scan) throw new Error('this study has no CT or MRI series');
   vol.scanUid = scan.seriesUid;
   vol.segUid = seg?.seriesUid ?? null;
   vol.ids = scan.instances.flatMap((inst) => imageIds(scan, inst));
   vol.description = [`Se ${scan.number ?? '—'}`, scan.description].filter(Boolean).join(' · ');
-  [...MPR, 'VR3D'].forEach((id) => {
-    const pane = makePane(id, id === 'VR3D' ? '3D' : id[0] + id.slice(1).toLowerCase(), id);
-    pane.style.gridArea = id;
-  });
+  [...MPR, 'VR3D'].forEach((id) => makePane(id, id === 'VR3D' ? '3D' : id[0] + id.slice(1).toLowerCase(), id));
   MPR.forEach(addOrientation);
-  setLayout(LAYOUTS.planes);
-  document.getElementById('vp-VR3D').hidden = true;
+  onPanes?.();
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   state.engine = new RenderingEngine('engine');
   state.engine.setViewports([
     ...MPR.map((id) => ({
@@ -205,10 +210,32 @@ export async function openVolume(series) {
   vol.volume = await volumeLoader.createAndCacheVolume(VOLUME_ID, { imageIds: vol.ids });
   vol.volume.load();
   await setVolumesForViewports(state.engine, [{ volumeId: VOLUME_ID }], MPR);
+  MPR.forEach((id) => {
+    const vp = state.engine.getViewport(id);
+    sliders[id] = bindSlider(id, () => [vp.getSliceIndex(), vp.getNumberOfSlices()], (i) => {
+      const d = i - vp.getSliceIndex();
+      if (d) vp.scroll(d);
+    });
+  });
   setupTools();
   state.fit = fitVolume;
-  if (seg) await loadSegmentation(await fetchInstance(seg, seg.instances[0]));
+  if (seg) {
+    await loadSegmentation(await fetchInstance(seg, seg.instances[0]));
+    await labelmapMounted();
+  }
   return { hasSeg: !!seg };
+}
+
+// attaching the labelmap re-centres the crosshairs, so the study is ready only after it has attached
+function labelmapMounted(timeoutMs = 15000) {
+  const mounted = MPR.map((id) => new Promise((resolve) => {
+    const vp = state.engine.getViewport(id);
+    const done = () => vp.getActors().length > 1;
+    if (done()) { resolve(); return; }
+    const on = () => { if (done()) { vp.element.removeEventListener(Enums.Events.ACTORS_CHANGED, on); resolve(); } };
+    vp.element.addEventListener(Enums.Events.ACTORS_CHANGED, on);
+  }));
+  return Promise.race([Promise.all(mounted), new Promise((r) => setTimeout(r, timeoutMs))]);
 }
 
 export function fitVolume() {
@@ -232,11 +259,10 @@ export function resetVolume() {
   state.engine.renderViewports([...MPR, 'VR3D'].filter(visible));
 }
 
-export function setLayout3d(on) {
-  vol.with3d = on;
-  document.getElementById('vp-VR3D').hidden = !on;
-  setLayout(on ? LAYOUTS.with3d : LAYOUTS.planes);
-  requestAnimationFrame(() => requestAnimationFrame(fitVolume));
+export function setSegOpacity(alpha) {
+  if (!vol.segLoaded) return;
+  segmentation.config.style.setStyle({ type: csToolsEnums.SegmentationRepresentations.Labelmap }, { fillAlpha: alpha, fillAlphaInactive: alpha });
+  state.engine.renderViewports(MPR);
 }
 
 export function jumpTo(point) {

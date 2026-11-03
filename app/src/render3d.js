@@ -7,6 +7,7 @@ const FUSED_ID = 'FUSED_3D';
 // [value, red, green, blue, opacity]: air and noise invisible, tissue faint like glass
 const CT_LOOK = [[-200, 0, 0, 0, 0], [-50, 0.8, 0.55, 0.45, 0], [100, 0.85, 0.6, 0.5, 0.02], [250, 0.95, 0.9, 0.8, 0.06], [700, 1, 1, 0.95, 0.35]];
 let ready = null;
+let tissue = 1;
 
 function quantile(data, q) {
   const step = Math.max(1, Math.floor(data.length / 200000));
@@ -47,7 +48,7 @@ function paint(look) {
   const opacity = actor.getProperty().getScalarOpacity(0);
   colour.removeAllPoints();
   opacity.removeAllPoints();
-  const points = [...look.lesion.map((p) => [...p.slice(0, 4), layers.seg ? p[4] : 0]), ...look.tissue.map((p) => [...p.slice(0, 4), layers.scan ? p[4] : 0])];
+  const points = [...look.lesion.map((p) => [...p.slice(0, 4), layers.seg ? p[4] : 0]), ...look.tissue.map((p) => [...p.slice(0, 4), layers.scan ? p[4] * tissue : 0])];
   points.forEach(([x, r, g, b, o]) => { colour.addRGBPoint(x, r, g, b); opacity.addPoint(x, o); });
   state.engine.getViewport('VR3D').render();
 }
@@ -64,6 +65,11 @@ export async function show3d() {
     vp.resetCamera();
   }
   paint(look);
+}
+
+export function setTissue(scale) {
+  tissue = scale;
+  repaint3d();
 }
 
 export async function repaint3d() {

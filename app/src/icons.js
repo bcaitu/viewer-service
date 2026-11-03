@@ -29,6 +29,7 @@ const PATHS = {
   layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   file: '<path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/>',
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  grid: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M13 4v16M13 12h8"/>',
 };
 
 export function icon(name, size = 18) {

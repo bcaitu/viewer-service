@@ -1,9 +1,12 @@
 import { UserError, cs, csTools, dicomLoader, say, setPressed, state } from './engine.js';
 import { api, authHeader, captureToken, token } from './session.js';
 import { loadStudy } from './dicomweb.js';
-import { openFlat, paneList, resetFlat } from './flat.js';
-import { MPR, applyWindow, openVolume, resetVolume, setLayout3d, setScanVisible, setSegVisible, vol, windowPresets } from './volume.js';
-import { repaint3d, show3d } from './render3d.js';
+import { flatPresets, openFlat, paneList, resetFlat } from './flat.js';
+import {
+  MPR, VOLUME_PRESETS, applyWindow, openVolume, resetVolume, setScanVisible, setSegOpacity, setSegVisible, vol, windowPresets,
+} from './volume.js';
+import { repaint3d, setTissue, show3d } from './render3d.js';
+import { setPresets, toggle3dLayout } from './layout.js';
 import { cancelAdding, startPanel, step } from './panel.js';
 import { startStudy } from './study.js';
 import { registerLayer, setLayer, toggleLayer } from './layers.js';
@@ -12,11 +15,23 @@ import { wireInput } from './input.js';
 
 const $ = (s) => document.querySelector(s);
 
-async function toggle3d() {
-  const on = !vol.with3d;
-  setLayout3d(on);
+let pending3d = null;
+
+async function apply3d(def) {
+  const on = def.areas.flat().includes('VR3D');
+  vol.with3d = on;
+  setPressed($('button[data-action="3d"]'), on);
+  // a remembered 3D layout can arrive before the scan exists; it is drawn once the scan is open
+  if (!vol.volume) { pending3d = def; return; }
   if (on) await show3d().catch((e) => console.error('3D failed', e));
-  return on;
+}
+
+function tissueSlider() {
+  const head = document.querySelector('#vp-VR3D .vhead');
+  head.insertAdjacentHTML('beforeend', '<label class="tissue" title="How much body tissue the 3D view shows">Tissue <input type="range" min="0" max="200" value="100" aria-label="Tissue in 3D"></label>');
+  const input = head.querySelector('.tissue input');
+  input.addEventListener('input', () => setTissue(Number(input.value) / 100));
+  ['mousedown', 'dblclick'].forEach((t) => input.addEventListener(t, (e) => e.stopPropagation()));
 }
 
 async function boot() {
@@ -34,20 +49,22 @@ async function boot() {
   const volume = ['CT', 'MR'].includes(state.modality);
   document.body.classList.toggle('volume', volume);
   if (volume) {
-    await openVolume(series);
+    await openVolume(series, () => setPresets(VOLUME_PRESETS, { mode: 'volume', apply: apply3d }));
+    if (pending3d) apply3d(pending3d);
     windowPresets().forEach((n) => $('#preset').add(new Option(n, n)));
     $('#preset').addEventListener('change', () => applyWindow($('#preset').value));
     registerLayer('scan', (on) => { setScanVisible(on); repaint3d(); });
     registerLayer('seg', (on) => { setSegVisible(on); repaint3d(); });
+    tissueSlider();
   } else {
-    await openFlat(series, state.modality);
+    await openFlat(series, state.modality, () => setPresets(flatPresets(state.modality), { mode: state.modality, apply: () => {} }));
   }
   const aiLayer = volume ? 'seg' : 'marks';
   document.addEventListener('omni-layer', (e) => {
     if (e.detail.name === aiLayer) setPressed($('button[data-action="ai"]'), e.detail.on);
   });
   startPanel(context, items, volume);
-  startStudy({ series, volume, scanUid: vol.scanUid, segUid: vol.segUid, panes: volume ? [] : paneList(), aiName: context.ai?.model });
+  startStudy({ series, volume, scanUid: vol.scanUid, segUid: vol.segUid, panes: volume ? [] : paneList(), aiName: context.ai?.model, segOpacity: setSegOpacity });
   if (volume && !vol.segLoaded) setLayer('seg', false);
   wireInput({
     volume,
@@ -55,7 +72,7 @@ async function boot() {
     fit: (ids) => (volume ? resetVolume() : resetFlat(ids)),
     step,
     marks: () => toggleLayer(aiLayer),
-    toggle3d,
+    toggle3d: async () => toggle3dLayout(),
     escape: cancelAdding,
   });
   say('');

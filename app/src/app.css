@@ -56,11 +56,48 @@ button, select { font: inherit; color: inherit; }
   box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
 }
 [data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: .35s; }
+/* near the right window edge the tip opens leftwards, so it never makes the page wider than the window */
+.tip-end[data-tip]::after { left: auto; right: 0; transform: translate(0, -4px); }
+.tip-end[data-tip]:hover::after { transform: translate(0, 0); }
 
 /* panes */
 main { display: grid; grid-template-columns: 280px minmax(0, 1fr) 340px; min-height: 0; transition: grid-template-columns .2s var(--ease); }
 body.no-side main { grid-template-columns: 0 minmax(0, 1fr) 340px; }
-#grid { display: grid; gap: 2px; background: var(--line); min-height: 0; min-width: 0; }
+#grid { position: relative; display: grid; gap: 2px; background: var(--line); min-height: 0; min-width: 0; }
+
+/* borders between panes: drag to resize */
+.split { position: absolute; z-index: 6; }
+.split.col { width: 8px; cursor: col-resize; }
+.split.row { height: 8px; cursor: row-resize; }
+.split::after { content: ""; position: absolute; background: var(--accent); opacity: 0; transition: opacity .15s var(--ease); }
+.split.col::after { left: 3px; top: 0; bottom: 0; width: 2px; }
+.split.row::after { top: 3px; left: 0; right: 0; height: 2px; }
+.split:hover::after, .split.drag::after { opacity: 1; }
+#grid.maximized .split { display: none; }
+body.resizing-col, body.resizing-col * { cursor: col-resize !important; user-select: none; }
+body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-select: none; }
+
+/* layout menu */
+.menuwrap { position: relative; display: flex; }
+.menuwrap:has(#layouts:not([hidden])) [data-tip]::after { display: none; }
+#layouts {
+  position: absolute; top: calc(100% + 8px); left: -4px; z-index: 45; display: grid; grid-template-columns: repeat(2, 156px); gap: 6px;
+  padding: 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 16px 40px rgba(0, 0, 0, .55);
+  animation: pop .16s var(--ease);
+}
+.lay {
+  display: grid; gap: 6px; justify-items: center; padding: 8px; border-radius: 9px; border: 1px solid transparent;
+  background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: center;
+  transition: background .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
+}
+.lay:hover { background: var(--surface-3); color: var(--fg); }
+.lay.on { border-color: #2a4f78; background: var(--accent-weak); color: #cfe6ff; }
+.mini { display: grid; gap: 2px; width: 120px; height: 72px; padding: 2px; border-radius: 6px; background: var(--line-2); }
+.mini span {
+  display: grid; place-items: center; border-radius: 3px; background: #0d1014; color: var(--faint);
+  font-size: 10px; font-weight: 700; overflow: hidden; white-space: nowrap;
+}
+.mini span.is3d { background: #12233a; color: #8cc0ff; }
 /* minmax(0, 1fr): a plain 1fr row collapses here and a zero-height canvas renders nothing */
 .vp { position: relative; background: #000; min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .vp::after { content: ""; position: absolute; inset: 0; pointer-events: none; border: 1px solid transparent; transition: border-color .2s var(--ease); z-index: 4; }
@@ -77,6 +114,9 @@ body.no-side main { grid-template-columns: 0 minmax(0, 1fr) 340px; }
 .vhead.SAGITTAL { --plane: #e3b341; } .vhead.VR3D { --plane: #58a6ff; }
 .vhead .vlet { color: var(--plane, var(--fg)); letter-spacing: .4px; }
 .vhead .vpos { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); font-weight: 550; }
+.vhead input[type=range] { flex: 1; min-width: 50px; max-width: 340px; height: 14px; margin: 0 4px; accent-color: var(--plane, var(--accent)); cursor: pointer; }
+.vhead .tissue { display: flex; align-items: center; gap: 6px; margin-left: 8px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.vhead .tissue input { width: 110px; flex: none; }
 #grid.maximized { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; grid-template-areas: none !important; }
 #grid.maximized .vp { display: none !important; }
 #grid.maximized .vp.max { display: grid !important; grid-area: auto !important; grid-row: auto !important; grid-column: auto !important; animation: grow .18s var(--ease); }

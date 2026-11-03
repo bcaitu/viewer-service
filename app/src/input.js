@@ -1,6 +1,7 @@
 import { activateTool, setPressed, state } from './engine.js';
 import { animate, zoomNow, zoomTarget } from './camera.js';
 import { paneOf, toggleMaximize, visible } from './panes.js';
+import { toggleLayoutMenu } from './layout.js';
 
 const TOOL_KEYS = { w: 'WindowLevel', p: 'Pan', z: 'Zoom', m: 'Magnify', c: 'Crosshairs', l: 'Length', g: 'Angle' };
 let cfg = null;
@@ -57,6 +58,7 @@ const ACTIONS = {
   text: (_, b) => setPressed(b, !document.body.classList.toggle('no-text')),
   '3d': (_, b) => cfg.toggle3d().then((on) => setPressed(b, on)),
   help: () => document.getElementById('help').showModal(),
+  layout: () => toggleLayoutMenu(),
   fullscreen: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 };
 
@@ -89,9 +91,14 @@ function onKey(e) {
     ' ': () => { const id = state.hovered || state.active; if (id) toggleMaximize(id); },
     i: () => ACTIONS.invert(targets(true)), f: () => ACTIONS.flip(targets(true)), r: () => ACTIONS.rotate(targets(true)),
     0: () => cfg.fit(), a: () => button('ai').click(), t: () => button('text').click(), 3: () => cfg.volume && button('3d').click(),
-    s: () => button('side').click(),
+    s: () => button('side').click(), v: () => toggleLayoutMenu(),
     '?': () => ACTIONS.help(),
-    escape: () => { const max = document.querySelector('#grid .vp.max'); if (max) toggleMaximize(paneOf(max)); cfg.escape?.(); },
+    escape: () => {
+      const max = document.querySelector('#grid .vp.max');
+      if (max) toggleMaximize(paneOf(max));
+      toggleLayoutMenu(false);
+      cfg.escape?.();
+    },
   }[lower];
   if (key) { e.preventDefault(); key(); }
 }

@@ -49,10 +49,23 @@ document.addEventListener('omni-layer', (e) => {
   document.querySelectorAll(`.eye[data-layer="${e.detail.name}"]`).forEach((b) => paintEye(b, e.detail.on));
 });
 
-function item({ title, sub, glyph, series, instances, layer, onPick, muted }) {
+function opacityControl(set) {
+  const row = document.createElement('label');
+  row.className = 'srange';
+  row.innerHTML = '<span>Opacity</span><input type="range" min="0" max="100" value="35" aria-label="AI segmentation opacity"><b>35 %</b>';
+  const input = row.querySelector('input');
+  input.addEventListener('input', () => {
+    row.querySelector('b').textContent = `${input.value} %`;
+    set(Number(input.value) / 100);
+  });
+  return row;
+}
+
+function item({ title, sub, glyph, series, instances, layer, onPick, muted, control }) {
   const n = document.createElement('div');
   n.className = `sitem${muted ? ' muted' : ''}`;
   n.innerHTML = `<div class="srow"><div class="thumb">${icon(glyph, 20)}</div><div class="sinfo"><div class="sname"></div><div class="ssub"></div></div></div>`;
+  if (control) n.append(control);
   if (instances.length) n.insertAdjacentHTML('beforeend', `<button class="tagbtn">${icon('chevron', 14)}<span>DICOM tags</span></button><div class="tags" hidden></div>`);
   n.querySelector('.sname').textContent = title;
   n.querySelector('.ssub').textContent = sub;
@@ -86,7 +99,7 @@ function flash(id) {
   requestAnimationFrame(() => pane?.classList.add('flash'));
 }
 
-export function startStudy({ series, volume, scanUid, segUid, panes, aiName }) {
+export function startStudy({ series, volume, scanUid, segUid, panes, aiName, segOpacity }) {
   const images = series.filter((s) => s.modality !== 'SEG');
   header(images[0]?.instances[0]?.json ?? series[0]?.instances[0]?.json);
   const list = [];
@@ -94,7 +107,7 @@ export function startStudy({ series, volume, scanUid, segUid, panes, aiName }) {
     for (const s of series) {
       const n = s.instances.length;
       if (s.seriesUid === segUid) {
-        list.push(item({ title: 'AI segmentation', sub: s.description || 'DICOM SEG', glyph: 'layers', series: s, instances: s.instances, layer: 'seg' }));
+        list.push(item({ title: 'AI segmentation', sub: s.description || 'DICOM SEG', glyph: 'layers', series: s, instances: s.instances, layer: 'seg', control: segOpacity && opacityControl(segOpacity) }));
       } else if (s.seriesUid === scanUid) {
         list.unshift(item({ title: `${s.modality} · Series ${s.number ?? '—'}`, sub: `${s.description || 'Scan'} · ${n} images`, glyph: 'file', series: s, instances: s.instances, layer: 'scan' }));
       } else {

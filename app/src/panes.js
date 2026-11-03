@@ -6,7 +6,7 @@ export function makePane(id, title, cls = '') {
   const pane = document.createElement('div');
   pane.className = 'vp';
   pane.id = `vp-${id}`;
-  pane.innerHTML = `<div class="vhead ${cls}"><span class="vlet"></span><span class="vpos"></span></div><div class="vcanvas"></div>`;
+  pane.innerHTML = `<div class="vhead ${cls}"><span class="vlet"></span><input type="range" class="slice" min="0" value="0" step="1" hidden aria-label="Slice"><span class="vpos"></span></div><div class="vcanvas"></div>`;
   pane.querySelector('.vlet').textContent = title;
   ['tl', 'tr', 'bl', 'br'].forEach((c) => {
     const corner = document.createElement('div');
@@ -54,13 +54,17 @@ export function scaleBar(vp) {
   return line;
 }
 
-export function setLayout({ cols, rows, areas }) {
-  const g = grid();
-  g.classList.remove('maximized');
-  g.querySelectorAll('.vp').forEach((v) => v.classList.remove('max'));
-  g.style.gridTemplateColumns = cols;
-  g.style.gridTemplateRows = rows;
-  g.style.gridTemplateAreas = areas ?? 'none';
+// a slice or frame slider in the pane header; returns the function that brings it up to date
+export function bindSlider(id, get, set) {
+  const s = document.querySelector(`#vp-${id} input.slice`);
+  s.addEventListener('input', () => set(Number(s.value)));
+  ['mousedown', 'dblclick'].forEach((t) => s.addEventListener(t, (e) => e.stopPropagation()));
+  return () => {
+    const [at, n] = get();
+    s.hidden = !(n > 1);
+    s.max = String(Math.max(0, n - 1));
+    if (document.activeElement !== s) s.value = String(at);
+  };
 }
 
 export function toggleMaximize(id) {
@@ -70,7 +74,7 @@ export function toggleMaximize(id) {
   grid().querySelectorAll('.vp').forEach((v) => v.classList.remove('max'));
   grid().classList.toggle('maximized', !was);
   pane.classList.toggle('max', !was);
-  requestAnimationFrame(() => requestAnimationFrame(() => state.fit?.()));
+  requestAnimationFrame(() => requestAnimationFrame(() => { state.fit?.(); window.dispatchEvent(new Event('resize')); }));
 }
 
 export const visible = (id) => {

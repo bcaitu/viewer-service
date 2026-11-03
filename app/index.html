@@ -34,6 +34,10 @@
     </div>
 
     <div class="tgroup" role="toolbar" aria-label="Display">
+      <div class="menuwrap">
+        <button class="tb" data-action="layout" data-icon="grid" data-tip="Pane layout" data-key="V" aria-haspopup="true"></button>
+        <div id="layouts" role="menu" hidden></div>
+      </div>
       <button class="tb on" data-action="ai" data-icon="ai" data-tip="AI marks on / off" data-key="A" aria-pressed="true"></button>
       <button class="tb on" data-action="text" data-icon="text" data-tip="Text on images on / off" data-key="T" aria-pressed="true"></button>
       <button class="tb" data-action="3d" data-only="volume" data-icon="cube" data-tip="3D view" data-key="3" aria-pressed="false"></button>
@@ -42,8 +46,8 @@
 
     <div class="spacer"></div>
     <span class="chip ruo">Research use only</span>
-    <button class="tb" data-action="fullscreen" data-icon="fullscreen" data-tip="Full screen" data-key="F11"></button>
-    <button class="tb" data-action="help" data-icon="help" data-tip="Mouse and keyboard" data-key="?"></button>
+    <button class="tb tip-end" data-action="fullscreen" data-icon="fullscreen" data-tip="Full screen" data-key="F11"></button>
+    <button class="tb tip-end" data-action="help" data-icon="help" data-tip="Mouse and keyboard" data-key="?"></button>
   </header>
 
   <main>
@@ -99,6 +103,8 @@
         <dt><kbd>Shift</kbd> + wheel</dt><dd>contrast</dd>
         <dt><kbd>Alt</kbd> + wheel</dt><dd>brightness</dd>
         <dt>Double-click</dt><dd>enlarge / restore the pane</dd>
+        <dt>Drag a border</dt><dd>resize the panes; double-click it to make them equal</dd>
+        <dt>Header slider</dt><dd>go to any slice or frame</dd>
       </dl>
     </section>
     <section>
@@ -114,6 +120,7 @@
         <dt><kbd>I</kbd> <kbd>F</kbd> <kbd>R</kbd></dt><dd>invert, flip, rotate</dd>
         <dt><kbd>A</kbd> <kbd>T</kbd> <kbd>3</kbd></dt><dd>AI marks, text, 3D</dd>
         <dt><kbd>S</kbd></dt><dd>study and files panel with DICOM tags</dd>
+        <dt><kbd>V</kbd></dt><dd>choose the pane layout</dd>
       </dl>
     </section>
   </div>
