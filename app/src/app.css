@@ -126,7 +126,7 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-sel
   border: 1px solid var(--line-2); background: var(--surface-3); color: var(--fg); font-size: 12px; font-weight: 600;
 }
 /* minmax(0, 1fr): a plain 1fr row collapses here and a zero-height canvas renders nothing */
-.vp { position: relative; background: #000; min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.vp { position: relative; background: #000; min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
 .vp::after { content: ""; position: absolute; inset: 0; pointer-events: none; border: 1px solid transparent; transition: border-color .2s var(--ease); z-index: 4; }
 .vp.active::after { border-color: #2f6db3; }
 .vp canvas { display: block; }
@@ -140,10 +140,16 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-sel
 .vhead.AXIAL { --plane: #e5534b; } .vhead.CORONAL { --plane: #3fb950; }
 .vhead.SAGITTAL { --plane: #e3b341; } .vhead.VR3D { --plane: #58a6ff; }
 .vhead .vlet { color: var(--plane, var(--fg)); letter-spacing: .4px; }
-.vhead .vpos { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); font-weight: 550; }
-.vhead input[type=range] { flex: 1; min-width: 50px; max-width: 340px; height: 14px; margin: 0 4px; accent-color: var(--plane, var(--accent)); cursor: pointer; }
+.vhead { min-width: 0; overflow: hidden; }
+.vhead .vlet, .vhead .vmax, .vhead .slab, .vhead .tissue { flex: none; }
+.vhead .vpos { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); font-weight: 550; }
+.vhead input[type=range] { flex: 1 1 40px; min-width: 30px; max-width: 340px; height: 14px; margin: 0 4px; accent-color: var(--plane, var(--accent)); cursor: pointer; }
 .vhead .tissue { display: flex; align-items: center; gap: 6px; margin-left: 8px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .vhead .tissue input { width: 110px; flex: none; }
+.vhead .slab {
+  height: 20px; padding: 0 4px; margin-left: 4px; border-radius: 5px; font: inherit; font-size: 11px; font-weight: 600;
+  color: var(--muted); background: var(--surface-2); border: 1px solid var(--line-2); cursor: pointer;
+}
 .vmax {
   display: grid; place-items: center; width: 22px; height: 20px; margin-left: 4px; padding: 0; border: 0; border-radius: 5px;
   background: transparent; color: var(--muted); cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease);

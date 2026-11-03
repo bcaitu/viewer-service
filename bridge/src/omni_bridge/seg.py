@@ -36,6 +36,39 @@ def _components(voxels: set) -> list[list[tuple]]:
     return found
 
 
+def _hull(points: np.ndarray) -> np.ndarray:
+    pts = np.unique(points, axis=0)
+    if len(pts) < 3:
+        return pts
+    pts = pts[np.lexsort((pts[:, 1], pts[:, 0]))]
+
+    def half(seq):
+        out = []
+        for q in seq:
+            while len(out) >= 2 and ((out[-1][0] - out[-2][0]) * (q[1] - out[-2][1])
+                                     - (out[-1][1] - out[-2][1]) * (q[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(q)
+        return out
+
+    lower, upper = half(pts), half(pts[::-1])
+    return np.array(lower[:-1] + upper[:-1])
+
+
+def _axes(points: np.ndarray, pixel: float) -> tuple[float, float]:
+    # RECIST style on one slice: the longest diameter, and the widest extent at right angles to it
+    if len(points) < 2:
+        return pixel, pixel
+    hull = _hull(points)
+    d = hull[:, None, :] - hull[None, :, :]
+    dist = np.hypot(d[..., 0], d[..., 1])
+    i, j = np.unravel_index(dist.argmax(), dist.shape)
+    axis = (hull[j] - hull[i]) / max(dist[i, j], 1e-9)
+    across = points @ np.array([-axis[1], axis[0]])
+    # voxel centres sit half a voxel inside the lesion edge on each side
+    return float(dist[i, j]) + pixel, float(across.max() - across.min()) + pixel
+
+
 def lesions(data: bytes) -> tuple[list[dict], int, dict]:
     ds = pydicom.dcmread(io.BytesIO(data))
     if ds.SOPClassUID != SEG_SOP_CLASS:
@@ -90,6 +123,8 @@ def lesions(data: bytes) -> tuple[list[dict], int, dict]:
             widest = Counter(k.tolist()).most_common(1)[0][0]
             on = k == widest
             rc, cc = r[on].mean(), c[on].mean()
+            in_plane = np.stack([c[on] * d_col, r[on] * d_row], axis=1).astype(float)
+            long_mm, short_mm = _axes(in_plane, (d_row + d_col) / 2)
             nearest = np.argmin(np.where(on, (r - rc) ** 2 + (c - cc) ** 2, np.inf))
             found.append({
                 "segment": seg_no,
@@ -100,6 +135,8 @@ def lesions(data: bytes) -> tuple[list[dict], int, dict]:
                 "box_lps": {"lo": [round(float(x), 2) for x in lo - pad / 2], "hi": [round(float(x), 2) for x in hi + pad / 2]},
                 "focus_lps": [round(float(x), 2) for x in world[nearest]],
                 "slices": len(set(k.tolist())),
+                "long_axis_mm": round(long_mm, 1),
+                "short_axis_mm": round(short_mm, 1),
                 "source_sop": source_of.get((seg_no, widest)),
             })
     found.sort(key=lambda x: -x["voxels"])

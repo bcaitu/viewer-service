@@ -34,6 +34,11 @@ function describe(d) {
     pixelSpacing: all(d, '00280030').map(Number),
     imagerSpacing: all(d, '00181164').map(Number),
     magnification: num(first(d, '00181114')),
+    // ultrasound keeps its scale per region of the image; unit code 3 is centimetres
+    regions: all(d, '00186011').map((r) => ({
+      x0: num(first(r, '00186018')), y0: num(first(r, '0018601A')), x1: num(first(r, '0018601C')), y1: num(first(r, '0018601E')),
+      ux: num(first(r, '00186024')), uy: num(first(r, '00186026')), dx: num(first(r, '0018602C')), dy: num(first(r, '0018602E')),
+    })).filter((r) => r.ux === 3 && r.uy === 3 && r.dx > 0 && r.dy > 0),
     referencedSeries: first(first(d, '00081115'), '0020000E') ?? null,
     json: d,
   };

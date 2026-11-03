@@ -31,10 +31,17 @@ function toBox(imageId, points) {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
+export function regionAt(i, x, y) {
+  return (i?.regions ?? []).find((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) ?? i?.regions?.[0] ?? null;
+}
+
 export function boxMm(imageId, [x1, y1, x2, y2]) {
   const i = info(imageId) ?? {};
   const spacing = i.pixelSpacing?.length ? i.pixelSpacing : i.imagerSpacing;
-  if (!spacing?.length) return null;
+  if (!spacing?.length) {
+    const region = regionAt(i, (x1 + x2) / 2, (y1 + y2) / 2);
+    return region && { width: (x2 - x1) * region.dx * 10, height: (y2 - y1) * region.dy * 10, plane: 'patient' };
+  }
   // detector spacing is larger than the breast by the geometric magnification
   const magnification = i.pixelSpacing?.length ? 1 : i.magnification || 1;
   const [row, col] = spacing;

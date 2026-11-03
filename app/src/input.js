@@ -4,7 +4,8 @@ import { paneOf, toggleMaximize, visible } from './panes.js';
 import { toggleLayoutMenu } from './layout.js';
 
 const button = (action) => document.querySelector(`button[data-action="${action}"]`);
-const TOOL_KEYS = { w: 'WindowLevel', p: 'Pan', z: 'Zoom', m: 'Magnify', c: 'Crosshairs', l: 'Length', g: 'Angle' };
+const TOOL_KEYS = { w: 'WindowLevel', p: 'Pan', z: 'Zoom', m: 'Magnify', x: 'Crosshairs', l: 'Length', g: 'Angle' };
+const ANSWER_KEYS = { a: 'accept', c: 'correct', r: 'reject', u: 'uncertain' };
 let cfg = null;
 
 const vpOf = (id) => (id && id !== 'VR3D' ? state.engine?.getViewport(id) : null);
@@ -90,6 +91,7 @@ function onKey(e) {
   if (e.altKey) return;
   const lower = k.toLowerCase();
   if (TOOL_KEYS[lower]) { activateTool(TOOL_KEYS[lower]); return; }
+  if (ANSWER_KEYS[lower] && !e.shiftKey) { e.preventDefault(); cfg.answer(ANSWER_KEYS[lower]); return; }
   const key = {
     n: () => cfg.step(e.shiftKey ? -1 : 1), arrowright: () => cfg.step(1), arrowleft: () => cfg.step(-1),
     arrowup: () => scroll(targets(true), -1), arrowdown: () => scroll(targets(true), 1),
@@ -97,7 +99,8 @@ function onKey(e) {
     home: () => scroll(targets(true), 'first'), end: () => scroll(targets(true), 'last'),
     ' ': () => { const id = state.hovered || state.active; if (id) toggleMaximize(id); },
     i: () => ACTIONS.invert(targets(true)), f: () => ACTIONS.flip(targets(true)), r: () => ACTIONS.rotate(targets(true)),
-    0: () => ACTIONS.fit(), a: () => button('ai').click(), t: () => button('text').click(), 3: () => cfg.volume && button('3d').click(),
+    h: () => button('ai').click(),
+    0: () => ACTIONS.fit(), t: () => button('text').click(), 3: () => cfg.volume && button('3d').click(),
     s: () => button('side').click(), v: () => toggleLayoutMenu(),
     '?': () => ACTIONS.help(),
     escape: () => {

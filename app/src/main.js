@@ -7,7 +7,8 @@ import {
 } from './volume.js';
 import { repaint3d, setTissue, show3d } from './render3d.js';
 import { setPresets, toggle3dLayout } from './layout.js';
-import { cancelAdding, startPanel, step } from './panel.js';
+import { addSlabControls } from './slab.js';
+import { answer, cancelAdding, startPanel, step } from './panel.js';
 import { startStudy } from './study.js';
 import { registerLayer, setLayer, toggleLayer } from './layers.js';
 import { decorate } from './icons.js';
@@ -56,6 +57,7 @@ async function boot() {
     registerLayer('scan', (on) => { setScanVisible(on); repaint3d(); });
     registerLayer('seg', (on) => { setSegVisible(on); repaint3d(); });
     tissueSlider();
+    addSlabControls();
   } else {
     await openFlat(series, state.modality, () => setPresets(flatPresets(state.modality), { mode: state.modality, apply: () => {} }));
   }
@@ -74,9 +76,12 @@ async function boot() {
     marks: () => toggleLayer(aiLayer),
     toggle3d: async () => toggle3dLayout(),
     escape: cancelAdding,
+    answer,
   });
   say('');
   requestAnimationFrame(() => requestAnimationFrame(() => state.fit?.()));
+  // CT and MRI open on the first finding, so every plane starts through it rather than through the middle of the scan
+  if (volume && items.length) step(1);
   window.__viewerReady = true;
 }
 

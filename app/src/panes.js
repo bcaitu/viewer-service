@@ -54,8 +54,9 @@ export function headText(id, text) {
   if (n) n.textContent = text;
 }
 
-export function scaleBar(vp) {
-  const mmPerPx = (2 * vp.getCamera().parallelScale) / vp.element.clientHeight;
+// unit: millimetres per world unit, 1 when the image carries its pixel size
+export function scaleBar(vp, unit = 1) {
+  const mmPerPx = (unit * 2 * vp.getCamera().parallelScale) / vp.element.clientHeight;
   const mm = [1, 2, 5, 10, 20, 50, 100, 200].filter((n) => n / mmPerPx <= 110).pop() ?? 1;
   const bar = document.createElement('span');
   bar.className = 'scale';

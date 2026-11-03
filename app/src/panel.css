@@ -39,6 +39,7 @@
 .card.active { border-color: #2f6db3; background: #121a24; box-shadow: 0 0 0 3px rgba(76, 157, 255, .12); }
 .card.accept { --mark: var(--ok); } .card.adjust { --mark: var(--adjust); } .card.reject { --mark: #8b97a5; }
 .card.needed { --mark: var(--bad); border-color: #5a2622; } .card.reader { --mark: var(--reader); }
+.card.uncertain { --mark: #7f9cc4; }
 .card .top { display: flex; align-items: center; gap: 10px; }
 .card .num {
   flex: none; display: grid; place-items: center; min-width: 30px; height: 26px; padding: 0 6px; border-radius: 7px;
@@ -53,14 +54,21 @@
 .state.adjust { color: #f6d98f; background: #2a2210; } .state.added { color: #8fe3ea; background: #0f2729; }
 .state.needed { color: #ffb3ad; background: transparent; box-shadow: inset 0 0 0 1px #8a3a32; }
 .state.saving { color: #9cc8ff; background: #10223a; }
+.state.uncertain { color: #c9dcf5; background: #1d2a3d; }
+.flags { display: grid; gap: 4px; margin: 8px 0 0 40px; }
+.flag { display: flex; gap: 6px; align-items: flex-start; padding: 4px 7px; border-radius: 6px; font-size: 11.5px; color: #f6d98f; background: #241d0b; border: 1px solid #4d3f17; }
+.flag .ico { flex: none; margin-top: 1px; color: var(--warn); }
+.modelwarn { margin-top: 4px; padding: 4px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600; color: #ffd5d2; background: #3a1412; border: 1px solid #7a2a24; }
+.sortrow { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 8px; font-size: 11.5px; color: var(--faint); }
+.sortrow select { padding: 3px 6px; border-radius: 6px; font: inherit; font-size: 11.5px; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line-2); }
 
-.facts { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 2px 10px; margin: 9px 0 0 40px; font-size: 12px; }
+.facts { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 2px 10px; margin: 9px 0 0 40px; font-size: 12px; }
 .facts dt { color: var(--faint); }
 .facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .ask { margin: 11px 0 5px; font-size: 11px; font-weight: 650; letter-spacing: .5px; text-transform: uppercase; color: var(--faint); }
 
 /* the decision is one answer of two: a segmented control, never two independent buttons */
-.choice { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line-2); }
+.choice { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 32px; padding: 3px; gap: 3px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line-2); }
 .opt {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border: 0; border-radius: 7px;
   background: transparent; color: var(--muted); font-size: 13px; font-weight: 650; cursor: pointer;
@@ -69,6 +77,8 @@
 .opt:hover { color: var(--fg); background: var(--surface-3); }
 .opt.accept.on { background: #17401f; color: #c4f5d0; box-shadow: inset 0 0 0 1px #2f7a45; }
 .opt.reject.on { background: #451b17; color: #ffd0cb; box-shadow: inset 0 0 0 1px #8a3a32; }
+.opt.correct.on { background: #3a2f12; color: #ffe4a3; box-shadow: inset 0 0 0 1px #8a6d22; }
+.opt.uncertain.on { background: #1d2a3d; color: #c9dcf5; box-shadow: inset 0 0 0 1px #3d5a80; }
 
 .step { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 7px 8px; border-radius: 8px; background: var(--surface-3); }
 .stext { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); }

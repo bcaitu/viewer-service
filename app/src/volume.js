@@ -56,8 +56,9 @@ function overlay(id) {
   const pos = `${(focalPoint[a] >= 0 ? 'LPS' : 'RAI')[a]} ${Math.abs(focalPoint[a]).toFixed(1)} mm`;
   const voi = vp.getProperties().voiRange;
   const slice = `Im ${(vp.getSliceIndex?.() ?? 0) + 1} / ${vp.getNumberOfSlices?.() ?? '?'}`;
-  corner(id, 'tl', [vol.description]);
-  corner(id, 'br', [slice, pos, voi && `W ${Math.round(voi.upper - voi.lower)}  L ${Math.round((voi.upper + voi.lower) / 2)}`, scaleBar(vp)]);
+  corner(id, 'tl', vol.header ?? []);
+  const slab = vol.slab?.[id] ? (vol.slab[id] > 1000 ? 'MIP whole volume' : `MIP ${vol.slab[id]} mm`) : null;
+  corner(id, 'br', [slab, slice, pos, voi && `W ${Math.round(voi.upper - voi.lower)}  L ${Math.round((voi.upper + voi.lower) / 2)}`, scaleBar(vp)]);
   headText(id, `${slice} · ${pos}`);
   sliders[id]?.();
 }
@@ -196,6 +197,10 @@ export async function openVolume(series, onPanes) {
   vol.segUid = seg?.seriesUid ?? null;
   vol.ids = scan.instances.flatMap((inst) => imageIds(scan, inst));
   vol.description = [`Se ${scan.number ?? '—'}`, scan.description].filter(Boolean).join(' · ');
+  const tag = (t) => scan.instances[0]?.json?.[t]?.Value?.[0];
+  const day = tag('00080020');
+  vol.header = [vol.description, tag('00180050') && `Slice thickness ${Number(tag('00180050')).toFixed(1)} mm`,
+    day?.length === 8 && `Study date ${day.slice(6)}.${day.slice(4, 6)}.${day.slice(0, 4)}`];
   [...MPR, 'VR3D'].forEach((id) => makePane(id, id === 'VR3D' ? '3D' : id[0] + id.slice(1).toLowerCase(), id));
   MPR.forEach(addOrientation);
   onPanes?.();
@@ -282,13 +287,3 @@ export function jumpTo(point) {
 
 // a box the doctor draws lives in patient space; the bridge files it under one image of the scan
 export const scanSop = () => info(vol.ids[Math.floor(vol.ids.length / 2)])?.sop;
-
-export function lesionFacts(item) {
-  const g = item.geometry ?? {};
-  const [rl, ap, si] = (g.extent_mm ?? []).map((v) => Math.round(v));
-  return [
-    ['Size', `${rl} × ${ap} × ${si} mm`, 'right–left × front–back × head–foot'],
-    ['Volume', `${Number(g.volume_cm3).toPrecision(3)} cm³`],
-    ['Extent', `${g.slices ?? '?'} slices`],
-  ];
-}

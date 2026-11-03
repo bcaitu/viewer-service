@@ -22,7 +22,9 @@ function header(d) {
     ['Institution', first(d, '00080080')],
     ['Scanner', [first(d, '00080070'), first(d, '00081090')].filter(Boolean).join(' ')],
   ];
-  $('#study-sum').textContent = [facts[0][1], facts[3][1], facts[4][1]].filter(Boolean).join(' · ');
+  // every value says what it is: a bare date reads as a birth date
+  $('#study-sum').textContent = [facts[0][1], facts[3][1] && `Sex ${facts[3][1]}`, facts[4][1] && `Study ${facts[4][1]}`]
+    .filter(Boolean).join(' · ');
   $('#study-facts').replaceChildren(...facts.flatMap(([k, v]) => [
     Object.assign(document.createElement('dt'), { textContent: k }),
     Object.assign(document.createElement('dd'), { textContent: v || '—' }),

@@ -63,6 +63,13 @@ alter table ai_result add column if not exists content_hash text;
 alter table finding add column if not exists kind text not null default 'box2d';
 alter table finding add column if not exists geometry jsonb;
 alter table finding alter column box drop not null;
+alter table ai_result add column if not exists model_info jsonb;
+alter table decision add column if not exists overlay_visible boolean;
+alter table decision add column if not exists reading_ms integer;
+alter table decision add column if not exists case_ms integer;
+alter table decision drop constraint if exists decision_decision_check;
+alter table decision add constraint decision_decision_check
+    check (decision in ('accept', 'reject', 'adjust', 'uncertain', 'added', 'removed', 'undecided'));
 create index if not exists decision_lookup on decision (platform_study_id, reviewer_id, finding_key, id desc);
 """
 
@@ -124,9 +131,9 @@ async def store_ai_result(conn, study_id: str, model: dict, raw: dict, findings:
     if latest and latest["content_hash"] == content_hash:
         return latest["id"], False
     cur = await conn.execute(
-        "insert into ai_result (platform_study_id, model_name, model_version, raw, warnings, content_hash) "
-        "values (%s, %s, %s, %s, %s, %s) returning id",
-        (study_id, model.get("name"), model.get("version"), Jsonb(raw), Jsonb(warnings), content_hash),
+        "insert into ai_result (platform_study_id, model_name, model_version, model_info, raw, warnings, content_hash) "
+        "values (%s, %s, %s, %s, %s, %s, %s) returning id",
+        (study_id, model.get("name"), model.get("version"), Jsonb(model), Jsonb(raw), Jsonb(warnings), content_hash),
     )
     result_id = (await cur.fetchone())["id"]
     await conn.execute("update finding set current = false where platform_study_id = %s", (study_id,))
@@ -143,7 +150,7 @@ async def store_ai_result(conn, study_id: str, model: dict, raw: dict, findings:
 
 async def latest_ai_result(conn, study_id: str) -> dict | None:
     cur = await conn.execute(
-        "select id, model_name, model_version, warnings, received_at from ai_result "
+        "select id, model_name, model_version, model_info, warnings, received_at from ai_result "
         "where platform_study_id = %s order by id desc limit 1",
         (study_id,),
     )
@@ -170,7 +177,9 @@ async def latest_decisions(conn, study_id: str, reviewer_id: str | None = None) 
 async def add_decision(conn, study_id: str, reviewer: dict, key: str, body: dict) -> None:
     await conn.execute(
         "insert into decision (platform_study_id, finding_key, reviewer_id, reviewer_name, decision, reason, "
-        "comment, sop_instance_uid, frame, box) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "comment, sop_instance_uid, frame, box, overlay_visible, reading_ms, case_ms) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (study_id, key, reviewer["id"], reviewer.get("name"), body["decision"], body.get("reason"),
-         body.get("comment"), body.get("sop_instance_uid"), body.get("frame"), body.get("box")),
+         body.get("comment"), body.get("sop_instance_uid"), body.get("frame"), body.get("box"),
+         body.get("overlay_visible"), body.get("reading_ms"), body.get("case_ms")),
     )

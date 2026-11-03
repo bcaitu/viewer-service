@@ -12,7 +12,7 @@ from .deps import conn, viewer_claims
 router = APIRouter(tags=["viewer (browser)"])
 PASS_HEADERS = ("content-type", "content-length", "content-encoding", "etag", "last-modified")
 REASONS = {"normal-tissue", "vessel", "lymph-node", "benign", "artefact", "implant", "outside-breast",
-           "duplicate", "other"}
+           "duplicate", "wrong-location", "other"}
 # an image box is [x1, y1, x2, y2] in pixels; a 3-D box is [low x, y, z, high x, y, z] in patient millimetres (LPS)
 Box = list[float]
 
@@ -28,10 +28,14 @@ def _box_problem(box: list[float], three_d: bool) -> str | None:
 
 
 class DecisionIn(BaseModel):
-    decision: Literal["accept", "reject", "adjust", "added", "undecided"]
+    decision: Literal["accept", "reject", "adjust", "uncertain", "added", "undecided"]
     reason: str | None = Field(default=None, max_length=64)
     comment: str | None = Field(default=None, max_length=2000)
     box: Box | None = Field(default=None, min_length=4, max_length=6)
+    # what the doctor saw when deciding, so reader-study results can be checked for it later
+    overlay_visible: bool | None = None
+    reading_ms: int | None = Field(default=None, ge=0)
+    case_ms: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def complete(self):
@@ -66,6 +70,7 @@ async def _items(c, claims: dict) -> list[dict]:
             "decision": d["decision"] if decided else None, "reason": d and d["reason"],
             "comment": d and d["comment"], "adjusted_box": d and d["decision"] == "adjust" and d["box"],
             "confidence": f["confidence"] if decided else None, "confidence_hidden": not decided,
+            "logged": d and {k: d[k] for k in ("overlay_visible", "reading_ms", "case_ms")},
         })
     for key, d in mine.items():
         if key.startswith("R") and d["decision"] == "added":
@@ -82,7 +87,7 @@ async def context(claims=Depends(viewer_claims), c=Depends(conn)):
     ai = await db.latest_ai_result(c, claims["s"])
     return {
         "study_uids": claims["uids"], "modality": study and study["modality"], "reviewer": _reviewer(claims),
-        "ai": ai and {"model": ai["model_name"], "version": ai["model_version"],
+        "ai": ai and {"model": ai["model_name"], "version": ai["model_version"], "details": ai["model_info"] or {},
                       "received_at": ai["received_at"], "warnings": ai["warnings"]},
     }
 

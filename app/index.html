@@ -22,7 +22,7 @@
       <button class="tb" data-tool="Pan" data-icon="pan" data-tip="Move image" data-key="P"></button>
       <button class="tb" data-tool="Zoom" data-icon="zoom" data-tip="Zoom" data-key="Z"></button>
       <button class="tb" data-tool="Magnify" data-only="flat" data-icon="magnify" data-tip="Magnifying glass" data-key="M"></button>
-      <button class="tb" data-tool="Crosshairs" data-only="volume" data-icon="crosshair" data-tip="Crosshair: link the planes" data-key="C"></button>
+      <button class="tb" data-tool="Crosshairs" data-only="volume" data-icon="crosshair" data-tip="Crosshair: link the planes" data-key="X"></button>
       <span class="tsep"></span>
       <button class="tb" data-tool="Length" data-icon="length" data-tip="Measure length" data-key="L"></button>
       <button class="tb" data-tool="Angle" data-icon="angle" data-tip="Measure angle" data-key="G"></button>
@@ -31,7 +31,7 @@
     <div class="tgroup" role="toolbar" aria-label="View">
       <button class="tb" data-action="invert" data-icon="invert" data-tip="Invert greyscale" data-key="I"></button>
       <button class="tb" data-action="flip" data-icon="flip" data-tip="Flip left–right" data-key="F"></button>
-      <button class="tb" data-action="rotate" data-icon="rotate" data-tip="Rotate 90°" data-key="R"></button>
+      <button class="tb" data-action="rotate" data-icon="rotate" data-tip="Rotate 90°" data-key="Shift+R"></button>
       <button class="tb" data-action="fit" data-icon="fit" data-tip="Fit and reset view" data-key="0"></button>
     </div>
 
@@ -43,7 +43,7 @@
     </div>
 
     <div class="tgroup" role="toolbar" aria-label="Display">
-      <button class="tb on" data-action="ai" data-icon="ai" data-tip="AI marks on / off" data-key="A" aria-pressed="true"></button>
+      <button class="tb on" data-action="ai" data-icon="ai" data-tip="AI marks on / off" data-key="H" aria-pressed="true"></button>
       <button class="tb on" data-action="text" data-icon="text" data-tip="Text on images on / off" data-key="T" aria-pressed="true"></button>
       <button class="tb" data-action="3d" data-only="volume" data-icon="cube" data-tip="3D view" data-key="3" aria-pressed="false"></button>
       <label class="wsel" data-only="volume" data-tip="Window preset"><select id="preset" aria-label="Window preset"></select></label>
@@ -79,6 +79,9 @@
         <button data-filter="rejected">Rejected</button>
       </div>
       <div class="pbody">
+        <label class="sortrow">Order <select id="sort" aria-label="Order of findings">
+          <option value="ai">As the AI listed them</option><option value="size">Largest first</option>
+        </select></label>
         <div id="notices"></div>
         <div id="error" role="alert" hidden></div>
         <div id="findings"></div>
@@ -122,10 +125,11 @@
         <dt><kbd>Space</kbd></dt><dd>enlarge / restore the pane</dd>
         <dt><kbd>Esc</kbd></dt><dd>close menus, then put the tool down (plain mouse)</dd>
         <dt>Click a tool again</dt><dd>puts it down: back to the plain mouse</dd>
-        <dt><kbd>W</kbd> <kbd>P</kbd> <kbd>Z</kbd> <kbd>M</kbd> <kbd>C</kbd></dt><dd>contrast, move, zoom, magnifier, crosshair</dd>
+        <dt><kbd>A</kbd> <kbd>C</kbd> <kbd>R</kbd> <kbd>U</kbd></dt><dd>accept, correct, reject, uncertain — then on to the next finding</dd>
+        <dt><kbd>W</kbd> <kbd>P</kbd> <kbd>Z</kbd> <kbd>M</kbd> <kbd>X</kbd></dt><dd>contrast, move, zoom, magnifier, crosshair</dd>
         <dt><kbd>L</kbd> <kbd>G</kbd></dt><dd>measure length, angle</dd>
-        <dt><kbd>I</kbd> <kbd>F</kbd> <kbd>R</kbd></dt><dd>invert, flip, rotate</dd>
-        <dt><kbd>A</kbd> <kbd>T</kbd> <kbd>3</kbd></dt><dd>AI marks, text, 3D</dd>
+        <dt><kbd>I</kbd> <kbd>F</kbd> <kbd>Shift</kbd>+<kbd>R</kbd></dt><dd>invert, flip, rotate</dd>
+        <dt><kbd>H</kbd> <kbd>T</kbd> <kbd>3</kbd></dt><dd>AI marks, text, 3D</dd>
         <dt><kbd>S</kbd></dt><dd>study and files panel with DICOM tags</dd>
         <dt><kbd>V</kbd></dt><dd>choose the pane layout</dd>
       </dl>

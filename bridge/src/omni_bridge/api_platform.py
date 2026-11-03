@@ -3,9 +3,9 @@ import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from . import db, ingest, seg, tokens
+from . import db, ingest, pipeline, seg, tokens
 from .deps import STUDY_ID_PATTERN, conn, require_api_key
 from .findings import normalize
 from .orthanc import OrthancError
@@ -31,10 +31,23 @@ class FilesIn(BaseModel):
     files: list[FileRef] = Field(min_length=1, max_length=5000)
 
 
+UNKNOWN = {"", "unknown", "none", "null", "n/a", "-"}
+
+
 class AIResultIn(BaseModel):
-    model: dict[str, str] = {}
+    model: dict[str, str]
     labels: dict[str, str] = {}
     result: dict
+
+    # every doctor's decision must trace back to the exact model that made the finding
+    @field_validator("model")
+    @classmethod
+    def traceable(cls, model: dict[str, str]) -> dict[str, str]:
+        missing = [k for k in ("name", "version") if model.get(k, "").strip().lower() in UNKNOWN]
+        if missing:
+            raise ValueError(f"the AI result must name its model: {', '.join(missing)} missing "
+                             "(also send preprocessing and thresholds as extra model fields if you have them)")
+        return model
 
 
 class User(BaseModel):
@@ -62,22 +75,33 @@ async def _keep(c, orthanc, study_id: str, body: FilesIn, file_id: str, name: st
     return info
 
 
-async def _store_segmentations(c, study_id: str, segmentations: list) -> dict:
-    findings, specks = [], 0
+async def _store_segmentations(c, study_id: str, segmentations: list, metadata: dict | None, modality: str) -> dict:
+    findings, specks, paired = [], 0, 0
     for lesions, n_specks, meta in segmentations:
         specks += n_specks
+        paired += pipeline.enrich(lesions, metadata)
         for lesion in lesions:
-            geometry = {k: lesion[k] for k in ("volume_cm3", "extent_mm", "box_lps", "focus_lps", "slices", "voxels")}
+            keys = ("volume_cm3", "extent_mm", "box_lps", "focus_lps", "slices", "voxels", "long_axis_mm", "short_axis_mm")
+            geometry = {k: lesion[k] for k in keys}
+            if lesion.get("pipeline"):
+                geometry["pipeline"] = lesion["pipeline"]
+            geometry["flags"] = pipeline.flags(lesion, modality)
             findings.append({
                 "n": len(findings) + 1, "sop_instance_uid": lesion["source_sop"] or meta["seg_sop_instance_uid"],
                 "frame": 1, "label": lesion["label"], "class_id": lesion["segment"], "confidence": None,
                 "kind": "mask3d", "geometry": {**geometry, "seg_series_uid": meta["seg_series_uid"]},
             })
+    model = pipeline.model_of(metadata, segmentations[0][2]["model"])
     warnings = [f"{specks} specks smaller than {seg.MIN_VOXELS} voxels are counted but not listed"] if specks else []
-    raw = {"segmentations": [meta for _, _, meta in segmentations], "lesions": len(findings), "specks": specks}
-    result_id, created = await db.store_ai_result(c, study_id, segmentations[0][2]["model"], raw, findings, warnings,
-                                                  _digest(raw))
-    return {"ai_result_id": result_id, "lesions": len(findings), "specks": specks, "new": created}
+    if not model.get("version"):
+        warnings.append("The AI result does not record its model version, so decisions cannot be traced to a model")
+    if metadata and paired < len(findings):
+        warnings.append(f"Only {paired} of {len(findings)} lesions matched the pipeline's node list")
+    raw = {"segmentations": [meta for _, _, meta in segmentations], "lesions": len(findings), "specks": specks,
+           "pipeline_nodes": paired}
+    result_id, created = await db.store_ai_result(c, study_id, model, raw, findings, warnings, _digest(raw))
+    return {"ai_result_id": result_id, "lesions": len(findings), "specks": specks, "new": created,
+            "pipeline_nodes": paired}
 
 
 @router.post("/studies/{study_id}/files",
@@ -85,7 +109,7 @@ async def _store_segmentations(c, study_id: str, segmentations: list) -> dict:
 async def add_files(body: FilesIn, request: Request, study_id: str = StudyId, c=Depends(conn)):
     s, orthanc = request.app.state.settings, request.app.state.orthanc
     await db.upsert_study(c, study_id, body.modality)
-    stored, segmentations = [], []
+    stored, segmentations, metadata = [], [], None
     for number, f in enumerate(body.files, start=1):
         try:
             data = await ingest.download(f.url, s.allowed_file_hosts, s.max_file_bytes)
@@ -96,6 +120,7 @@ async def add_files(body: FilesIn, request: Request, study_id: str = StudyId, c=
                                "rows": info["rows"], "columns": info["columns"], "repaired_uids": info["repaired_uids"]})
                 continue
             dicoms = [(name, blob) for name, blob in parts if ingest.is_dicom(blob)]
+            metadata = metadata or pipeline.read_metadata(parts)
             if not dicoms:
                 raise ingest.IngestError("the archive contains no DICOM files")
             for name, blob in dicoms:
@@ -106,7 +131,8 @@ async def add_files(body: FilesIn, request: Request, study_id: str = StudyId, c=
             raise HTTPException(422, f"file {f.file_id}: {e}") from e
         except OrthancError as e:
             raise HTTPException(502, f"file {f.file_id}: {e}") from e
-    segmentation = await _store_segmentations(c, study_id, segmentations) if segmentations else None
+    segmentation = (await _store_segmentations(c, study_id, segmentations, metadata, body.modality)
+                    if segmentations else None)
     await c.commit()
     return {"study_uids": await db.study_uids(c, study_id), "files": stored, "segmentation": segmentation}
 
@@ -144,6 +170,7 @@ async def reviews(study_id: str = StudyId, c=Depends(conn)):
     by_reviewer: dict[str, dict] = {}
     for d in await db.latest_decisions(c, study_id):
         entry = by_reviewer.setdefault(d["reviewer_id"], {"name": d["reviewer_name"], "decisions": []})
-        entry["decisions"].append({k: d[k] for k in ("finding_key", "decision", "reason", "comment",
-                                                      "sop_instance_uid", "frame", "box", "decided_at")})
+        entry["decisions"].append({k: d[k] for k in ("finding_key", "decision", "reason", "comment", "sop_instance_uid",
+                                                      "frame", "box", "overlay_visible", "reading_ms", "case_ms",
+                                                      "decided_at")})
     return {"findings": findings, "reviewers": by_reviewer}
