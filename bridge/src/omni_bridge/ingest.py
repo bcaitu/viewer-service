@@ -1,14 +1,17 @@
+import hashlib
 import io
 import re
 import tarfile
 import uuid
 import zipfile
+from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
 import pydicom
 from PIL import Image, UnidentifiedImageError
 
+from . import slide
 from .orthanc import Orthanc
 
 UID_NAMESPACE = uuid.UUID("6f1d4c52-9b0e-4c55-9a43-2f6f0c9d8e11")
@@ -84,11 +87,11 @@ def is_dicom(data: bytes) -> bool:
     return len(data) > 132 and data[128:132] == b"DICM"
 
 
-async def download(url: str, allowed_hosts: set[str], limit: int) -> bytes:
+async def _stream(url: str, allowed_hosts: set[str], limit: int):
     host = urlparse(url).hostname or ""
     if host not in allowed_hosts:
         raise IngestError(f"downloads from {host!r} are not allowed; add it to ALLOWED_FILE_HOSTS")
-    chunks, size = [], 0
+    size = 0
     async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10), follow_redirects=False) as client:
         async with client.stream("GET", url) as r:
             if r.status_code != 200:
@@ -97,8 +100,38 @@ async def download(url: str, allowed_hosts: set[str], limit: int) -> bytes:
                 size += len(chunk)
                 if size > limit:
                     raise IngestError(f"a file is larger than the {limit} byte limit")
-                chunks.append(chunk)
-    return b"".join(chunks)
+                yield chunk
+
+
+async def download(url: str, allowed_hosts: set[str], limit: int) -> bytes:
+    return b"".join([chunk async for chunk in _stream(url, allowed_hosts, limit)])
+
+
+# a slide is gigabytes: it goes straight to disk and is read tile by tile, never held in memory
+async def store_slide(url: str, allowed_hosts: set[str], limit: int, folder: str, study_id: str, file_id: str) -> dict:
+    target = Path(folder) / f"{hashlib.sha256(f'{study_id}/{file_id}'.encode()).hexdigest()[:32]}.tif"
+    part = target.with_suffix(".part")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with part.open("wb") as f:
+            async for chunk in _stream(url, allowed_hosts, limit):
+                f.write(chunk)
+        info = slide.Slide(str(part)).describe()
+    except slide.SlideError as e:
+        part.unlink(missing_ok=True)
+        raise IngestError(str(e)) from e
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    part.replace(target)
+    slide.open_slide.cache_clear()
+    slide.tile.cache_clear()
+    slide.overview.cache_clear()
+    return {
+        "study_uid": stable_uid("study", study_id), "series_uid": stable_uid("series", study_id, "SM"),
+        "sop_uid": stable_uid("instance", study_id, file_id), "rows": info["height"], "columns": info["width"],
+        "modality": "SM", "repaired_uids": {}, "slide_path": str(target),
+    }
 
 
 def image_mime(data: bytes) -> str:

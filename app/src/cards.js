@@ -13,6 +13,11 @@ const REASONS = {
     ['artefact', 'Artefact'], ['duplicate', 'Same node as another finding'], ['wrong-location', 'Wrong location'],
     ['other', 'Other (write a comment)'],
   ],
+  SM: [
+    ['normal-tissue', 'Normal tissue or stroma'], ['benign', 'Benign change'], ['inflammation', 'Inflammation / immune cells'],
+    ['artefact', 'Artefact: fold, blur, pen mark, bubble, debris'], ['duplicate', 'Same region as another finding'],
+    ['wrong-location', 'Wrong location'], ['other', 'Other (write a comment)'],
+  ],
 };
 // one answer out of four, like a radio group: a finding can only ever carry one of them
 const ANSWERS = [
@@ -118,7 +123,7 @@ export function card(i, view, on) {
     if (answer === 'reject') {
       const reason = node('select', i.reason ? 'reason' : 'reason needed');
       reason.add(new Option('Why is it not a lesion? (required)', ''));
-      REASONS[view.modality === 'CT' ? 'CT' : 'breast'].forEach(([v, t]) => reason.add(new Option(t, v)));
+      (REASONS[view.modality] ?? REASONS.breast).forEach(([v, t]) => reason.add(new Option(t, v)));
       reason.value = i.reason ?? '';
       reason.addEventListener('click', (e) => e.stopPropagation());
       reason.addEventListener('change', () => reason.value && on.reason(reason.value));

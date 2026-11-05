@@ -35,6 +35,9 @@ services:
       ORTHANC_URL: http://orthanc:8042
       ORTHANC_USER: bridge
       DATABASE_URL: postgresql://omni:${POSTGRES_PASSWORD}@db:5432/omni
+      SLIDE_DIR: /data/slides
+    volumes:
+      - slide-data:/data/slides
     ports:
       - "${VIEWER_PORT:-8080}:8080"
     depends_on:
@@ -47,3 +50,4 @@ services:
 volumes:
   orthanc-data:
   db-data:
+  slide-data:

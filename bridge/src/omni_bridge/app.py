@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
-from . import api_platform, api_viewer, db
+from . import api_platform, api_slides, api_viewer, db
 from .orthanc import Orthanc
 from .settings import load
 
@@ -25,6 +25,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="OmniMammo viewer bridge", version="0.1.0", lifespan=lifespan)
 app.include_router(api_platform.router)
 app.include_router(api_viewer.router)
+app.include_router(api_slides.router)
 
 
 @app.get("/api/v1/health", tags=["platform (server to server)"])

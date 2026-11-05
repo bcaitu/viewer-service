@@ -70,6 +70,7 @@ alter table decision add column if not exists case_ms integer;
 alter table decision drop constraint if exists decision_decision_check;
 alter table decision add constraint decision_decision_check
     check (decision in ('accept', 'reject', 'adjust', 'uncertain', 'added', 'removed', 'undecided'));
+alter table study_file add column if not exists slide_path text;
 create index if not exists decision_lookup on decision (platform_study_id, reviewer_id, finding_key, id desc);
 """
 
@@ -100,12 +101,12 @@ async def get_study(conn, study_id: str) -> dict | None:
 async def add_file(conn, study_id: str, row: dict) -> None:
     await conn.execute(
         "insert into study_file (platform_file_id, platform_study_id, file_name, study_uid, series_uid, "
-        "sop_instance_uid, rows, columns, repaired_uids) values (%(file_id)s, %(study)s, %(name)s, "
-        "%(study_uid)s, %(series_uid)s, %(sop_uid)s, %(rows)s, %(columns)s, %(repaired)s) "
+        "sop_instance_uid, rows, columns, repaired_uids, slide_path) values (%(file_id)s, %(study)s, %(name)s, "
+        "%(study_uid)s, %(series_uid)s, %(sop_uid)s, %(rows)s, %(columns)s, %(repaired)s, %(slide_path)s) "
         "on conflict (platform_file_id) do update set study_uid = excluded.study_uid, "
         "series_uid = excluded.series_uid, sop_instance_uid = excluded.sop_instance_uid, rows = excluded.rows, "
-        "columns = excluded.columns, repaired_uids = excluded.repaired_uids",
-        {**row, "study": study_id, "repaired": Jsonb(row.get("repaired_uids") or {})},
+        "columns = excluded.columns, repaired_uids = excluded.repaired_uids, slide_path = excluded.slide_path",
+        {**row, "study": study_id, "repaired": Jsonb(row.get("repaired_uids") or {}), "slide_path": row.get("slide_path")},
     )
 
 

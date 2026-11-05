@@ -36,9 +36,10 @@ export function setPressed(button, on) {
 // 'Pointer' is the plain mouse: the left button changes nothing on the image
 export function setTool(name) {
   const group = state.toolGroup;
-  if (!group || (name !== 'Pointer' && !state.tools.includes(name))) return;
-  state.tools.forEach((t) => group.setToolPassive(t));
-  if (name !== 'Pointer') group.setToolActive(name, { bindings: [{ mouseButton: MouseBindings.Primary }] });
+  if (name !== 'Pointer' && !state.tools.includes(name)) return;
+  // slides have no engine tool group: their own canvas reads state.tool
+  state.tools.forEach((t) => group?.setToolPassive(t));
+  if (group && name !== 'Pointer') group.setToolActive(name, { bindings: [{ mouseButton: MouseBindings.Primary }] });
   state.tool = name;
   document.querySelectorAll('button[data-tool]').forEach((b) => {
     b.classList.toggle('on', b.dataset.tool === name);

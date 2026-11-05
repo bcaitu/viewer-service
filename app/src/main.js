@@ -10,7 +10,8 @@ import { LOOK_FOR_WINDOW, looksFor } from './looks.js';
 import { setPresets, toggle3dLayout } from './layout.js';
 import { addSlabControls } from './slab.js';
 import { answer, cancelAdding, startPanel, step } from './panel.js';
-import { startStudy } from './study.js';
+import { startSlideStudy, startStudy } from './study.js';
+import { openSlides, slidePresets } from './slide.js';
 import { layers, registerLayer, setLayer, toggleLayer } from './layers.js';
 import { wireSidebars } from './sidebars.js';
 import { decorate } from './icons.js';
@@ -54,15 +55,44 @@ function threeDControls() {
   });
 }
 
+// histopathology slides need no DICOM engine: the slide view draws its own tiles and finding boxes
+async function bootSlides(context, items) {
+  state.modality = 'SM';
+  $('#modality').textContent = 'Pathology';
+  document.body.classList.add('slide');
+  const slides = await api('/slides');
+  const surface = openSlides(slides, () => setPresets(slidePresets(), { mode: 'SM', apply: () => {} }));
+  let marksBefore = layers.marks;
+  wireSidebars();
+  document.addEventListener('omni-layer', (e) => {
+    if (e.detail.name === 'marks') setPressed($('button[data-action="ai"]'), e.detail.on);
+  });
+  startPanel(context, items, false, surface);
+  startSlideStudy(slides, context.ai?.model);
+  wireInput({
+    volume: false, planes: [], fit: () => surface.fit(), zoom: surface.zoom, step,
+    marks: () => toggleLayer('marks'),
+    scanOnly: (on) => {
+      if (on) { marksBefore = layers.marks; setLayer('marks', false); } else setLayer('marks', marksBefore);
+    },
+    toggle3d: async () => false,
+    escape: cancelAdding,
+    answer,
+  });
+  say('');
+  window.__viewerReady = true;
+}
+
 async function boot() {
   decorate();
   captureToken();
   if (!token()) throw new UserError('This page opens from OmniMammo. Please open the study there again.');
+  say('Loading the study…');
+  const [context, items] = await Promise.all([api('/context'), api('/findings')]);
+  if (context.modality === 'SM') return bootSlides(context, items);
   await cs.init();
   dicomLoader.init({ maxWebWorkers: Math.min(4, navigator.hardwareConcurrency || 2), beforeSend: () => authHeader() });
   await csTools.init();
-  say('Loading the study…');
-  const [context, items] = await Promise.all([api('/context'), api('/findings')]);
   const series = await loadStudy(context.study_uids);
   state.modality = context.modality ?? series.find((s) => s.modality !== 'SEG')?.modality;
   $('#modality').textContent = state.modality ?? '—';

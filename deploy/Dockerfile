@@ -7,6 +7,7 @@ RUN uv export --frozen --no-dev --no-emit-project -o requirements.txt \
 COPY bridge/src src
 RUN pip install --no-cache-dir --no-deps .
 COPY app /app/viewer
+RUN mkdir -p /data/slides && chown omni /data/slides
 USER omni
 ENV VIEWER_DIST=/app/viewer
 EXPOSE 8080

@@ -4,6 +4,8 @@ import { icon } from './icons.js';
 import { showTags } from './tags.js';
 import { setActive } from './panes.js';
 import { layers, toggleLayer } from './layers.js';
+import { scanDate } from './slide.js';
+import { slideUrl } from './slidetiles.js';
 
 const $ = (s) => document.querySelector(s);
 const first = (d, tag) => d?.[tag]?.Value?.[0];
@@ -25,6 +27,10 @@ function header(d) {
   // every value says what it is: a bare date reads as a birth date
   $('#study-sum').textContent = [facts[0][1], facts[3][1] && `Sex ${facts[3][1]}`, facts[4][1] && `Study ${facts[4][1]}`]
     .filter(Boolean).join(' · ');
+  showFacts(facts);
+}
+
+function showFacts(facts) {
   $('#study-facts').replaceChildren(...facts.flatMap(([k, v]) => [
     Object.assign(document.createElement('dt'), { textContent: k }),
     Object.assign(document.createElement('dd'), { textContent: v || '—' }),
@@ -124,5 +130,34 @@ export function startStudy({ series, volume, scanUid, segUid, panes, aiName, seg
       glyph: 'file', series: p.series, instances: [p.inst], onPick: () => flash(p.id),
     })));
   }
+  $('#files').replaceChildren(...list);
+}
+
+async function slideThumb(box, s) {
+  const r = await fetch(`${slideUrl(s)}/overview?size=128`, { headers: authHeader() }).catch(() => null);
+  if (!r?.ok) return;
+  const img = new Image();
+  img.alt = '';
+  img.src = URL.createObjectURL(await r.blob());
+  box.replaceChildren(img);
+}
+
+// a slide file carries no patient data outside its label image, which the viewer never shows
+export function startSlideStudy(slides, aiName) {
+  const s = slides[0] ?? {};
+  $('#study-sum').textContent = `Histopathology · ${slides.length} slide${slides.length === 1 ? '' : 's'}`;
+  showFacts([
+    ['Slides', String(slides.length)], ['Scanner', s.scanner], ['Scan magnification', s.magnification && `${s.magnification}×`],
+    ['Resolution', s.mpp && `${s.mpp.toFixed(4)} µm per pixel`], ['Scanned', scanDate(s)],
+  ]);
+  const list = aiName ? [item({ title: 'AI findings (boxes)', sub: aiName, glyph: 'layers', instances: [], layer: 'marks' })] : [];
+  slides.forEach((sl, n) => {
+    const node = item({
+      title: sl.name || `Slide ${n + 1}`, glyph: 'file', instances: [], onPick: () => flash(`SL${n}`),
+      sub: `${sl.width.toLocaleString('en')} × ${sl.height.toLocaleString('en')} px${sl.magnification ? ` · ${sl.magnification}×` : ''}`,
+    });
+    slideThumb(node.querySelector('.thumb'), sl);
+    list.push(node);
+  });
   $('#files').replaceChildren(...list);
 }

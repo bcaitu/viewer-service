@@ -2,6 +2,7 @@ import { state } from './engine.js';
 import { info } from './dicomweb.js';
 import { boxMm } from './boxes.js';
 import { locate } from './flat.js';
+import { slideOf } from './slide.js';
 
 // model class names mapped to the words a radiologist uses; anything else is shown as the model's own label
 const CLINICAL = {
@@ -19,7 +20,8 @@ export const box3dOf = (i) => (i.kind === 'box3d' ? i.box : i.adjusted_box?.leng
 export function clinicalName(i) {
   if (i.source !== 'ai') return 'Lesion missed by the AI';
   const raw = String(i.label ?? '').trim();
-  const known = CLINICAL[raw.toLowerCase()];
+  // the radiology names do not apply to a slide: a pathology model's own class names are shown as they are
+  const known = state.modality !== 'SM' && CLINICAL[raw.toLowerCase()];
   if (known) return known;
   const cls = /^class\s*(\d+)$/i.exec(raw);
   if (cls) return `Finding (model class ${cls[1]})`;
@@ -51,7 +53,21 @@ function lesionFacts(i) {
   ];
 }
 
+function slideFacts(i) {
+  const s = slideOf(i.sop_instance_uid);
+  if (!s) return [['Location', 'Slide not in this study']];
+  const [x1, y1, x2, y2] = i.adjusted_box || i.box;
+  const [w, h] = [(x2 - x1) * (s.mpp ?? 0), (y2 - y1) * (s.mpp ?? 0)];
+  const size = Math.max(w, h) >= 1000 ? `${(w / 1000).toFixed(2)} × ${(h / 1000).toFixed(2)} mm` : `${Math.round(w)} × ${Math.round(h)} µm`;
+  return [
+    ['Slide', s.name || 'Slide'],
+    s.mpp ? ['Size', size, 'width × height of the box, from the scanner\'s pixel size']
+      : ['Size', 'Unknown: the slide has no physical scale', `${Math.round(x2 - x1)} × ${Math.round(y2 - y1)} pixels`],
+  ];
+}
+
 export function factsOf(i) {
+  if (state.modality === 'SM') return slideFacts(i);
   if (i.kind === 'box3d') return [['Size', size3d(i.box), AXES]];
   if (i.kind === 'mask3d') return [...lesionFacts(i), ...(box3dOf(i) ? [['Your box', size3d(box3dOf(i)), AXES]] : [])];
   const found = locate(i.sop_instance_uid, i.frame);

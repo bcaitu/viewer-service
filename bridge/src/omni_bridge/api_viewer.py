@@ -12,7 +12,7 @@ from .deps import conn, viewer_claims
 router = APIRouter(tags=["viewer (browser)"])
 PASS_HEADERS = ("content-type", "content-length", "content-encoding", "etag", "last-modified")
 REASONS = {"normal-tissue", "vessel", "lymph-node", "benign", "artefact", "implant", "outside-breast",
-           "duplicate", "wrong-location", "other"}
+           "duplicate", "wrong-location", "inflammation", "other"}
 # an image box is [x1, y1, x2, y2] in pixels; a 3-D box is [low x, y, z, high x, y, z] in patient millimetres (LPS)
 Box = list[float]
 

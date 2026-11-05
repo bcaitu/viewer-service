@@ -26,7 +26,7 @@ class Patient(BaseModel):
 
 
 class FilesIn(BaseModel):
-    modality: Literal["MG", "US", "CT", "MR"]
+    modality: Literal["MG", "US", "CT", "MR", "SM"]
     patient: Patient = Patient()
     files: list[FileRef] = Field(min_length=1, max_length=5000)
 
@@ -105,13 +105,19 @@ async def _store_segmentations(c, study_id: str, segmentations: list, metadata: 
 
 
 @router.post("/studies/{study_id}/files",
-             summary="Store a study's files (DICOM, PNG, JPEG, or zip/tar archives of DICOM) for the viewer")
+             summary="Store a study's files (DICOM, PNG, JPEG, zip/tar archives of DICOM, or SVS / pyramidal TIFF slides for SM)")
 async def add_files(body: FilesIn, request: Request, study_id: str = StudyId, c=Depends(conn)):
     s, orthanc = request.app.state.settings, request.app.state.orthanc
     await db.upsert_study(c, study_id, body.modality)
     stored, segmentations, metadata = [], [], None
     for number, f in enumerate(body.files, start=1):
         try:
+            if body.modality == "SM":
+                info = await ingest.store_slide(f.url, s.allowed_file_hosts, s.max_file_bytes, s.slide_dir, study_id, f.file_id)
+                await db.add_file(c, study_id, {**info, "file_id": f.file_id, "name": f.name})
+                stored.append({"file_id": f.file_id, "sop_instance_uid": info["sop_uid"], "modality": "SM",
+                               "rows": info["rows"], "columns": info["columns"], "repaired_uids": {}})
+                continue
             data = await ingest.download(f.url, s.allowed_file_hosts, s.max_file_bytes)
             parts = None if ingest.is_dicom(data) else ingest.unpack(data, s.max_file_bytes)
             if parts is None:

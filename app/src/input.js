@@ -10,7 +10,7 @@ let cfg = null;
 
 const vpOf = (id) => (id && id !== 'VR3D' ? state.engine?.getViewport(id) : null);
 const anyVp = (id) => (id ? state.engine?.getViewport(id) : null);
-const allIds = () => state.engine.getViewports().map((v) => v.id).filter((id) => id !== 'VR3D' && visible(id));
+const allIds = () => (state.engine?.getViewports() ?? []).map((v) => v.id).filter((id) => id !== 'VR3D' && visible(id));
 const delta = (e) => { const d = e.deltaY || e.deltaX; return e.deltaMode === 1 ? d * 16 : d; };
 
 // keys act on the pane under the mouse, toolbar buttons on the pane last clicked; with neither, on every pane
@@ -88,6 +88,7 @@ function zoomKey(key) {
   const ids = anyVp(id) ? [id] : allIds();
   if (key === '0') { cfg.fit(ids); setTimeout(refreshView, 50); return; }
   const factor = key === '-' || key === '_' ? 0.8 : 1.25;
+  if (cfg.zoom) { cfg.zoom(factor); return; }
   ids.map(anyVp).filter(Boolean).forEach((vp) => animate(vp, zoomTarget(vp, factor)));
 }
 
@@ -128,7 +129,7 @@ function onKey(e) {
 }
 
 // a trackpad sends many small, often sideways or fractional, scroll steps; a mouse wheel sends whole notches
-function isTrackpad(e) {
+export function isTrackpad(e) {
   if (e.deltaMode !== 0) return false;
   if (e.wheelDeltaY) return e.deltaX !== 0 || Math.abs(e.wheelDeltaY) % 120 !== 0 || e.wheelDeltaY === -3 * e.deltaY;
   return e.deltaX !== 0 || !Number.isInteger(e.deltaY) || Math.abs(e.deltaY) < 40;

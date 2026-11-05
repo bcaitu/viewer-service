@@ -17,6 +17,7 @@ class Settings:
     viewer_dist: str
     max_file_bytes: int
     allowed_file_hosts: frozenset[str]
+    slide_dir: str
 
 
 def _secret(name: str) -> str:
@@ -40,4 +41,5 @@ def load() -> Settings:
         viewer_dist=env.get("VIEWER_DIST", "/app/viewer"),
         max_file_bytes=int(env.get("MAX_FILE_BYTES", str(2 * 1024**3))),
         allowed_file_hosts=frozenset(h.strip() for h in env.get("ALLOWED_FILE_HOSTS", "").split(",") if h.strip()),
+        slide_dir=env.get("SLIDE_DIR", "/data/slides"),
     )

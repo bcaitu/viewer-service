@@ -7,7 +7,7 @@ export class FindingBoxTool extends RectangleROITool {
 
 export const BOX_TOOL = FindingBoxTool.toolName;
 const PREFIX = 'omni-';
-const COLOURS = {
+export const COLOURS = {
   open: 'rgb(210, 124, 255)',
   accept: 'rgb(63, 185, 80)',
   reject: 'rgb(139, 151, 165)',

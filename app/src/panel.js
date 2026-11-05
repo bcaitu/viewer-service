@@ -98,6 +98,8 @@ export function render() {
   }
   if (p.volume) {
     view3dBoxes(list);
+  } else if (p.surface) {
+    p.surface.draw(list.filter((i) => i.kind !== 'mask3d'), p.editing);
   } else {
     const flat = list.filter((i) => i.kind !== 'mask3d');
     removeStale(new Set(flat.map((i) => i.key)));
@@ -148,6 +150,7 @@ function jump(item) {
     if (item.kind === 'mask3d') focus3d(item.geometry);
     return;
   }
+  if (p.surface) { p.surface.show(item.sop_instance_uid, item.adjusted_box || item.box); return; }
   const found = locate(item.sop_instance_uid, item.frame);
   if (!found) return;
   annotation.selection.setAnnotationSelected(annotationUid(item.key), true);
@@ -199,7 +202,10 @@ function addButton(on) {
 
 function setAdding(on) {
   const group = state.toolGroup;
-  if (on) {
+  if (p.surface) {
+    p.adding = on ? 'slide' : null;
+    p.surface.adding(on);
+  } else if (on) {
     p.adding = primaryTool();
     state.tools.forEach((t) => group.setToolPassive(t));
     group.setToolActive(BOX_TOOL, { bindings: [{ mouseButton: MouseBindings.Primary }] });
@@ -248,8 +254,9 @@ export function cancelAdding() {
   return true;
 }
 
-export function startPanel(context, items, volume) {
-  Object.assign(p, { context, items, volume });
+// surface: a view that draws its own finding boxes (slides) instead of the engine's annotations
+export function startPanel(context, items, volume, surface = null) {
+  Object.assign(p, { context, items, volume, surface });
   $('#volume-note').hidden = !volume;
   registerLayer('marks', (on) => { p.marks = on; render(); });
   document.querySelectorAll('#filters button').forEach((b) => b.addEventListener('click', () => {
@@ -264,10 +271,13 @@ export function startPanel(context, items, volume) {
     else if (p.adding) cancelDrawing();
     else addInVolume();
   });
-  onBoxEdited((key, box) => {
+  const edited = (key, box) => {
     const item = p.items.find((i) => i.key === key);
     if (item) decide(item, { decision: item.source === 'ai' ? 'adjust' : 'added', box, comment: item.comment ?? null });
-  });
+  };
+  onBoxEdited(edited);
+  surface?.onEdited(edited);
+  surface?.onDrawn((sop, box) => { setAdding(false); created({ sop_instance_uid: sop, frame: 1, box }, false); });
   onBoxDrawn((imageId, box) => {
     setAdding(false);
     const [sop, frame] = where(imageId).split(':');

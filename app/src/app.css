@@ -13,6 +13,7 @@ body {
   font: 13px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 body:not(.volume) [data-only="volume"], body.volume [data-only="flat"] { display: none !important; }
+body.slide [data-skip~="slide"] { display: none !important; }
 #app { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
 button, select { font: inherit; color: inherit; }
 
@@ -178,6 +179,23 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-sel
 #grid.maximized .vp { display: none !important; }
 #grid.maximized .vp.max { display: grid !important; grid-area: auto !important; grid-row: auto !important; grid-column: auto !important; animation: grow .18s var(--ease); }
 @keyframes grow { from { opacity: .4; transform: scale(.985); } }
+.slidecanvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.slidecanvas.grabbing { cursor: grabbing !important; }
+.minimap {
+  position: absolute; top: 8px; right: 8px; z-index: 3; background: #fff; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .35); border-radius: 3px; box-shadow: 0 1px 8px rgba(0, 0, 0, .6);
+}
+body.no-text .minimap { display: none; }
+/* a slide is white under the text, which is drawn for black images */
+body.slide .corner > div { width: fit-content; padding: 1px 6px; border-radius: 4px; background: rgba(8, 10, 13, .74); text-shadow: none; }
+body.slide .corner.br > div { margin-left: auto; }
+.vhead .mags { display: flex; flex: none; gap: 2px; margin-left: 8px; }
+.vhead .mags button {
+  height: 20px; padding: 0 6px; border-radius: 5px; font: inherit; font-size: 11px; font-weight: 650; cursor: pointer;
+  color: var(--muted); background: var(--surface-2); border: 1px solid var(--line-2);
+}
+.vhead .mags button:hover { color: var(--fg); }
+.vhead .mags button.on { color: var(--accent); border-color: var(--accent); }
 
 .orient, .corner { position: absolute; z-index: 3; pointer-events: none; text-shadow: 0 0 3px #000, 0 1px 2px #000; font-variant-numeric: tabular-nums; }
 .orient { font-size: 13px; font-weight: 700; color: #f2f5f8; }
