@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 from starlette.background import BackgroundTask
 
-from . import db
+from . import db, masks
 from .deps import conn, viewer_claims
 
 router = APIRouter(tags=["viewer (browser)"])
@@ -32,6 +32,7 @@ class DecisionIn(BaseModel):
     reason: str | None = Field(default=None, max_length=64)
     comment: str | None = Field(default=None, max_length=2000)
     box: Box | None = Field(default=None, min_length=4, max_length=6)
+    mask: masks.MaskIn | None = None
     # what the doctor saw when deciding, so reader-study results can be checked for it later
     overlay_visible: bool | None = None
     reading_ms: int | None = Field(default=None, ge=0)
@@ -41,16 +42,23 @@ class DecisionIn(BaseModel):
     def complete(self):
         if self.decision == "reject" and self.reason not in REASONS:
             raise ValueError(f"a rejection needs one of these reasons: {sorted(REASONS)}")
-        if self.decision in ("adjust", "added") and not self.box:
-            raise ValueError("an adjusted or added finding needs its box")
+        if self.decision in ("adjust", "added") and not (self.box or self.mask):
+            raise ValueError("an adjusted or added finding needs its box or, for CT and MRI, its painted lesion")
         return self
 
 
 class ReaderFindingIn(BaseModel):
     sop_instance_uid: str = Field(min_length=1, max_length=64)
     frame: int = Field(default=1, ge=1)
-    box: Box = Field(min_length=4, max_length=6)
+    box: Box | None = Field(default=None, min_length=4, max_length=4)
+    mask: masks.MaskIn | None = None
     comment: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def drawn(self):
+        if (self.box is None) == (self.mask is None):
+            raise ValueError("a new finding is either an image box or, for CT and MRI, a painted lesion")
+        return self
 
 
 def _reviewer(claims: dict) -> dict:
@@ -68,17 +76,36 @@ async def _items(c, claims: dict) -> list[dict]:
             "box": f["box"], "label": f["label"], "class_id": f["class_id"],
             "kind": f["kind"], "geometry": f["geometry"],
             "decision": d["decision"] if decided else None, "reason": d and d["reason"],
-            "comment": d and d["comment"], "adjusted_box": d and d["decision"] == "adjust" and d["box"],
+            "comment": d and d["comment"], "adjusted_box": d and d["decision"] == "adjust" and not d["mask"] and d["box"],
+            "adjusted_mask": d and d["decision"] == "adjust" and d["mask"],
             "confidence": f["confidence"] if decided else None, "confidence_hidden": not decided,
             "logged": d and {k: d[k] for k in ("overlay_visible", "reading_ms", "case_ms")},
         })
     for key, d in mine.items():
         if key.startswith("R") and d["decision"] == "added":
-            kind = "box3d" if len(d["box"] or []) == 6 else "box2d"
+            kind = "mask3d" if d["mask"] else "box3d" if len(d["box"] or []) == 6 else "box2d"
             items.append({"key": key, "source": "reader", "kind": kind, "sop_instance_uid": d["sop_instance_uid"],
                           "frame": d["frame"], "box": d["box"], "label": "added by reader", "decision": "added",
+                          "mask": d["mask"], "geometry": d["mask"] and masks.geometry_of(d["mask"]),
                           "comment": d["comment"], "confidence": None, "confidence_hidden": False})
     return items
+
+
+# a CT or MRI lesion is corrected by painting its segmentation; an image finding by its box
+async def _drawing(c, claims: dict, body, volume: bool) -> dict:
+    if body.mask is None and body.box is None:
+        return {}
+    if volume and body.box is not None:
+        raise HTTPException(422, "a CT or MRI lesion is corrected by painting its segmentation, not by a box")
+    if not volume and body.mask is not None:
+        raise HTTPException(422, "a painted lesion belongs to a CT or MRI scan")
+    if body.mask is None:
+        if problem := _box_problem(body.box, False):
+            raise HTTPException(422, problem)
+        return {}
+    if problem := masks.problem(body.mask, await db.files_by_id(c, claims["s"])):
+        raise HTTPException(422, problem)
+    return {"box": masks.box_of(body.mask), "mask": body.mask.model_dump()}
 
 
 @router.get("/api/v1/viewer/context")
@@ -103,12 +130,11 @@ async def decide(key: str, body: DecisionIn, claims=Depends(viewer_claims), c=De
     item = items.get(key)
     if item is None:
         raise HTTPException(404, "no such finding in this study")
-    if body.box and (problem := _box_problem(body.box, item["kind"] in ("mask3d", "box3d"))):
-        raise HTTPException(422, problem)
     if (item["source"] == "reader") != (body.decision == "added"):
         raise HTTPException(422, "AI findings take accept / reject / adjust; added findings take a new box")
+    row = await _drawing(c, claims, body, item["kind"] in ("mask3d", "box3d"))
     await db.add_decision(c, claims["s"], _reviewer(claims), key, {
-        **body.model_dump(), "sop_instance_uid": item["sop_instance_uid"], "frame": item["frame"]})
+        **body.model_dump(), **row, "sop_instance_uid": item["sop_instance_uid"], "frame": item["frame"]})
     await c.commit()
     return {i["key"]: i for i in await _items(c, claims)}[key]
 
@@ -118,10 +144,9 @@ async def add_reader_finding(body: ReaderFindingIn, claims=Depends(viewer_claims
     files = await db.files_by_id(c, claims["s"])
     if body.sop_instance_uid not in {f["sop_instance_uid"] for f in files.values()}:
         raise HTTPException(422, "that image is not part of this study")
-    if problem := _box_problem(body.box, len(body.box) == 6):
-        raise HTTPException(422, problem)
+    row = await _drawing(c, claims, body, body.mask is not None)
     key = f"R{uuid.uuid4().hex[:10]}"
-    await db.add_decision(c, claims["s"], _reviewer(claims), key, {**body.model_dump(), "decision": "added"})
+    await db.add_decision(c, claims["s"], _reviewer(claims), key, {**body.model_dump(), **row, "decision": "added"})
     await c.commit()
     return {i["key"]: i for i in await _items(c, claims)}[key]
 

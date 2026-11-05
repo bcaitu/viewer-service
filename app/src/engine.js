@@ -7,7 +7,7 @@ export const {
 } = cs;
 export const {
   ToolGroupManager, addTool, annotation, segmentation, Enums: csToolsEnums,
-  AngleTool, CrosshairsTool, LengthTool, MagnifyTool, PanTool, RectangleROITool, StackScrollTool, TrackballRotateTool,
+  AngleTool, BrushTool, CrosshairsTool, LengthTool, MagnifyTool, PanTool, RectangleROITool, StackScrollTool, TrackballRotateTool,
   WindowLevelTool, ZoomTool,
 } = csTools;
 export const { adaptersSEG } = adapters;

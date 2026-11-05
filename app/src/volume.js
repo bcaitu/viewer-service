@@ -1,19 +1,18 @@
 import {
-  AngleTool, CrosshairsTool, Enums, LengthTool, MouseBindings, OrientationAxis, PanTool, RenderingEngine, StackScrollTool,
-  ToolGroupManager, TrackballRotateTool, ViewportType, WindowLevelTool, ZoomTool, adaptersSEG, addTool, setTool,
+  AngleTool, BrushTool, CrosshairsTool, Enums, LengthTool, MouseBindings, OrientationAxis, PanTool, RenderingEngine,
+  StackScrollTool, ToolGroupManager, TrackballRotateTool, ViewportType, WindowLevelTool, ZoomTool, addTool, setTool,
   csTools, csToolsEnums, metaData, segmentation, setVolumesForViewports, state, volumeLoader,
 } from './engine.js';
+import { SEG_ID, createLabelmap, lm } from './labelmap.js';
 import { fetchInstance, imageIds, info } from './dicomweb.js';
 import { bindSlider, corner, headText, makePane, scaleBar, visible } from './panes.js';
 
 export const MPR = ['AXIAL', 'CORONAL', 'SAGITTAL'];
 export const VOLUME_ID = 'cornerstoneStreamingImageVolume:SCAN';
-export const SEG_VOLUME_ID = 'SEG_VOLUME';
-const SEG_ID = 'SEG';
+export { SEG_VOLUME_ID } from './labelmap.js';
+export const PAINT = { brush: 'OmniBrush', eraser: 'OmniEraser' };
 // must match the .vhead colours in app.css
 const PLANE_COLOUR = { AXIAL: '#e5534b', CORONAL: '#3fb950', SAGITTAL: '#e3b341' };
-// not red, green or yellow: those are the crosshair colours
-const AI_COLOUR = [210, 124, 255, 255];
 const CT_PRESETS = {
   'Soft tissue': [400, 40], Mediastinum: [350, 50], Lung: [1500, -600], Bone: [1800, 400], Liver: [150, 60], Brain: [80, 40],
 };
@@ -76,9 +75,11 @@ function addOrientation(id) {
 }
 
 function setupTools() {
-  [CrosshairsTool, WindowLevelTool, ZoomTool, PanTool, LengthTool, AngleTool, StackScrollTool, TrackballRotateTool].forEach(addTool);
+  [CrosshairsTool, WindowLevelTool, ZoomTool, PanTool, LengthTool, AngleTool, StackScrollTool, TrackballRotateTool, BrushTool].forEach(addTool);
   const mpr = ToolGroupManager.createToolGroup('tg-mpr');
   [WindowLevelTool, ZoomTool, PanTool, LengthTool, AngleTool, StackScrollTool].forEach((t) => mpr.addTool(t.toolName));
+  mpr.addToolInstance(PAINT.brush, BrushTool.toolName, { activeStrategy: 'FILL_INSIDE_CIRCLE', brushSize: 4 });
+  mpr.addToolInstance(PAINT.eraser, BrushTool.toolName, { activeStrategy: 'ERASE_INSIDE_CIRCLE', brushSize: 4 });
   mpr.addTool(CrosshairsTool.toolName, {
     getReferenceLineColor: (id) => PLANE_COLOUR[id],
     // a gap around the centre keeps the lines off the lesion a jump lands on
@@ -99,39 +100,8 @@ function setupTools() {
   setTool('Pointer');
 }
 
-async function loadSegmentation(segBuf) {
-  const result = await adaptersSEG.Cornerstone3D.Segmentation
-    .createFromDICOMSegBuffer(vol.ids, segBuf, { metadataProvider: metaData });
-  const slices = result?.labelMapImages?.[0];
-  if (!slices?.length) throw new Error('the AI segmentation has no slices');
-  const segVolume = await volumeLoader.createAndCacheDerivedLabelmapVolume(VOLUME_ID, { volumeId: SEG_VOLUME_ID });
-  const target = segVolume.voxelManager.getCompleteScalarDataArray();
-  const [cols, rows] = segVolume.dimensions;
-  const sliceLen = cols * rows;
-  // the adapter answers in the order of the ids we gave it; the volume stacks slices by position
-  const order = new Map(vol.volume.imageIds.map((id, k) => [id, k]));
-  slices.forEach((img, i) => {
-    const px = img?.voxelManager?.getScalarData?.() ?? img?.getPixelData?.();
-    if (px && order.has(vol.ids[i])) target.set(px.length === sliceLen ? px : px.subarray(0, sliceLen), order.get(vol.ids[i]) * sliceLen);
-  });
-  segVolume.voxelManager.setCompleteScalarDataArray(target);
-  await segmentation.addSegmentations([{
-    segmentationId: SEG_ID,
-    representation: { type: csToolsEnums.SegmentationRepresentations.Labelmap, data: { volumeId: SEG_VOLUME_ID } },
-  }]);
-  for (const id of MPR) {
-    await segmentation.addSegmentationRepresentations(id, [{ segmentationId: SEG_ID, type: csToolsEnums.SegmentationRepresentations.Labelmap }]);
-    segmentation.config.color.setSegmentIndexColor(id, SEG_ID, 1, AI_COLOUR);
-  }
-  segmentation.config.style.setStyle({ type: csToolsEnums.SegmentationRepresentations.Labelmap }, {
-    renderFill: true, renderFillInactive: true, fillAlpha: 0.35, fillAlphaInactive: 0.35,
-    renderOutline: true, renderOutlineInactive: true, outlineWidth: 2, outlineWidthInactive: 2,
-  });
-  vol.segLoaded = true;
-}
-
 export function setSegVisible(on) {
-  if (!vol.segLoaded) return;
+  if (!lm.volume) return;
   vol.segVisible = on;
   const specifier = { segmentationId: SEG_ID, type: csToolsEnums.SegmentationRepresentations.Labelmap };
   MPR.forEach((id) => segmentation.config.visibility.setSegmentationRepresentationVisibility(id, specifier, on));
@@ -233,10 +203,8 @@ export async function openVolume(series, onPanes) {
   });
   setupTools();
   state.fit = fitVolume;
-  if (seg) {
-    await loadSegmentation(await fetchInstance(seg, seg.instances[0]));
-    await labelmapMounted();
-  }
+  vol.segLoaded = await createLabelmap(vol, VOLUME_ID, seg && await fetchInstance(seg, seg.instances[0]), MPR);
+  await labelmapMounted();
   return { hasSeg: !!seg };
 }
 
@@ -274,7 +242,7 @@ export function resetVolume() {
 }
 
 export function setSegOpacity(alpha) {
-  if (!vol.segLoaded) return;
+  if (!lm.volume) return;
   segmentation.config.style.setStyle({ type: csToolsEnums.SegmentationRepresentations.Labelmap }, { fillAlpha: alpha, fillAlphaInactive: alpha });
   state.engine.renderViewports(MPR);
 }

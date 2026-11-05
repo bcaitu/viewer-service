@@ -1,45 +1,18 @@
-import { MouseBindings, annotation, primaryTool, setTool, state } from './engine.js';
+import { annotation, state } from './engine.js';
 import { api } from './session.js';
-import { BOX_TOOL, annotationUid, drawFindings, onBoxDrawn, onBoxEdited, removeStale, where } from './boxes.js';
+import { annotationUid, drawFindings, onBoxDrawn, onBoxEdited, removeStale, where } from './boxes.js';
 import { locate, showBox, stackViewports } from './flat.js';
-import { jumpTo, scanSop } from './volume.js';
+import { jumpTo } from './volume.js';
 import { focus3d } from './render3d.js';
-import { cancelDrawing, drawNewBox, fromFlat, setBoxes, toFlat } from './box3d.js';
-import { card } from './cards.js';
-import { box3dOf, factsOf, sizeOf } from './facts.js';
+import { cancelPaint, paintState, paintingKey, syncMasks } from './maskedit.js';
+import { card, newLesionCard } from './cards.js';
+import { factsOf } from './facts.js';
 import { layers, registerLayer } from './layers.js';
 import { header, showError, toast } from './panelhead.js';
+import { $, FILTERS, clearPending, p, titled } from './panelstate.js';
+import { addInVolume, busy, created, paint, paintHandlers, saveNew, savePaint, setAdding } from './paneladd.js';
 
-const MARK = { accept: ' ✓', reject: ' ✗', adjust: ' ✓', uncertain: ' ?', added: '' };
-const FILTERS = {
-  all: () => true,
-  open: (i) => !i.decision,
-  accepted: (i) => ['accept', 'adjust', 'added'].includes(i.decision),
-  rejected: (i) => i.decision === 'reject',
-};
-const p = {
-  items: [], context: null, active: null, editing: null, saving: null, rejecting: new Set(), correcting: new Set(),
-  adding: null, volume: false, filter: 'all', sort: 'ai', marks: true,
-  opened: performance.now(), focusAt: performance.now(), lastAt: performance.now(),
-};
-const $ = (s) => document.querySelector(s);
-
-function titled() {
-  let ai = 0;
-  let reader = 0;
-  const list = p.items.map((i) => {
-    const title = i.source === 'ai' ? `F${++ai}` : `R${++reader}`;
-    const conf = i.confidence != null ? ` ${(i.confidence * 100).toFixed(0)}%` : '';
-    const visible = (p.marks && FILTERS[p.filter](i)) || p.editing === i.key;
-    return { ...i, title, onImage: `${title}${MARK[i.decision] ?? ''}${conf}`, visible };
-  });
-  return p.sort === 'size' ? [...list].sort((a, b) => sizeOf(b) - sizeOf(a)) : list;
-}
-
-function clearPending(i) {
-  p.rejecting.delete(i.key);
-  p.correcting.delete(i.key);
-}
+export { cancelAdding } from './paneladd.js';
 
 // an answer that needs nothing more; picking the saved answer again only drops a half-made other one
 function settle(i, decision, advance = false) {
@@ -52,34 +25,38 @@ function settle(i, decision, advance = false) {
 }
 
 function handlers(i) {
+  const mask = i.kind === 'mask3d';
+  const guard = (fn) => (...a) => (paintingKey() && paintingKey() !== i.key ? busy() : fn(...a));
   return {
-    select: () => jump(i),
-    accept: () => settle(i, 'accept'),
-    correct: () => { clearPending(i); p.correcting.add(i.key); p.editing = i.key; jump(i); },
-    reject: () => { if (i.decision === 'reject') return; clearPending(i); p.editing = null; p.rejecting.add(i.key); render(); },
-    uncertain: () => settle(i, 'uncertain'),
+    ...paintHandlers(() => savePaint(i)),
+    select: () => { if (!paintingKey()) jump(i); else if (paintingKey() !== i.key) busy(); },
+    accept: guard(() => { if (paintingKey()) cancelPaint(); settle(i, 'accept'); }),
+    correct: guard(() => {
+      clearPending(i);
+      p.correcting.add(i.key);
+      if (!mask) { p.editing = i.key; jump(i); } else if (i.decision === 'adjust') jump(i); else paint(i);
+    }),
+    reject: guard(() => {
+      if (i.decision === 'reject') return;
+      if (paintingKey()) cancelPaint();
+      clearPending(i); p.editing = null; p.rejecting.add(i.key); render();
+    }),
+    uncertain: guard(() => { if (paintingKey()) cancelPaint(); settle(i, 'uncertain'); }),
     reason: (reason) => decide(i, { decision: 'reject', reason, comment: i.comment ?? null }, p.keyboard),
-    editBox: () => { p.editing = i.key; jump(i); },
-    done: () => { p.editing = null; render(); },
-    remove: () => remove(i),
-    comment: (text) => decide(i, { decision: i.decision, reason: i.reason, comment: text || null, box: i.adjusted_box || (i.source === 'ai' ? null : i.box) }, false, true),
+    editBox: guard(() => paint(i)),
+    ...(mask ? {} : { done: () => { p.editing = null; render(); } }),
+    remove: guard(() => remove(i)),
+    comment: (text) => decide(i, {
+      decision: i.decision, reason: i.reason, comment: text || null,
+      ...(mask ? { mask: i.adjusted_mask || i.mask || undefined } : { box: i.adjusted_box || (i.source === 'ai' ? null : i.box) }),
+    }, false, true),
     clear: () => {
+      if (paintingKey() === i.key) cancelPaint();
       clearPending(i);
       p.editing = null;
       if (i.decision) decide(i, { decision: 'undecided' }); else render();
     },
   };
-}
-
-function view3dBoxes(list) {
-  // the AI lesion's box is shown for the lesion in hand only; the segmentation already shows every lesion
-  setBoxes(list.filter((i) => i.key === p.active || i.key === p.editing || (i.kind === 'box3d' && i.visible)).map((i) => ({
-    key: i.key, id: i.title, kind: i.source === 'ai' ? 'ai' : 'reader', status: i.decision, editing: p.editing === i.key,
-    box: box3dOf(i) ? fromFlat(box3dOf(i)) : { lo: [...i.geometry.box_lps.lo], hi: [...i.geometry.box_lps.hi] },
-  })), (b) => {
-    const item = p.items.find((i) => i.key === b.key);
-    if (item) decide(item, { decision: item.source === 'ai' ? 'adjust' : 'added', box: toFlat(b.box), comment: item.comment ?? null });
-  });
 }
 
 export function render() {
@@ -88,16 +65,17 @@ export function render() {
   const shown = list.filter((i) => FILTERS[p.filter](i));
   $('#findings').replaceChildren(...shown.map((i) => card(i, {
     facts: factsOf(i), active: p.active === i.key, editing: p.editing === i.key, saving: p.saving === i.key,
-    rejecting: p.rejecting.has(i.key), correcting: p.correcting.has(i.key), modality: state.modality,
+    rejecting: p.rejecting.has(i.key), correcting: p.correcting.has(i.key), modality: state.modality, paint: paintState(),
   }, handlers(i))));
-  if (!shown.length) {
+  if (p.adding === 'mask') $('#findings').prepend(newLesionCard(paintState(), paintHandlers(saveNew)));
+  if (!shown.length && p.adding !== 'mask') {
     const empty = document.createElement('div');
     empty.className = 'empty';
     empty.textContent = !p.context.ai ? 'The AI has not analysed this study yet.' : !list.length ? 'The AI marked nothing in this study.' : 'No findings in this group.';
     $('#findings').append(empty);
   }
   if (p.volume) {
-    view3dBoxes(list);
+    syncMasks(list);
   } else if (p.surface) {
     p.surface.draw(list.filter((i) => i.kind !== 'mask3d'), p.editing);
   } else {
@@ -121,7 +99,7 @@ function logged(item, keep) {
   };
 }
 
-async function decide(item, body, advance = false, keep = false) {
+export async function decide(item, body, advance = false, keep = false) {
   p.saving = item.key;
   render();
   try {
@@ -131,16 +109,18 @@ async function decide(item, body, advance = false, keep = false) {
     showError('');
     toast(body.decision === 'undecided' ? 'Decision cleared' : 'Saved');
   } catch (e) {
-    showError(`Not saved (${item.key}): ${e.message}`);
+    showError(`Not saved (${item.key}): ${e.message}${body.mask ? ' — your painting is kept: press Edit, then Save to send it again' : ''}`);
     advance = false;
+    return false;
   } finally {
     p.saving = null;
     render();
   }
   if (advance) nextOpen();
+  return true;
 }
 
-function jump(item) {
+export function jump(item) {
   if (p.active !== item.key) p.focusAt = performance.now();
   p.active = item.key;
   render();
@@ -166,6 +146,7 @@ function nextOpen() {
 
 // keyboard answers act on the selected finding, or on the first one still to review
 export function answer(kind) {
+  if (paintingKey()) return;
   const list = titled().filter((i) => i.source === 'ai');
   const item = list.find((i) => i.key === p.active) ?? list.find((i) => !i.decision);
   if (!item) return;
@@ -195,63 +176,11 @@ async function remove(item) {
   }
 }
 
-function addButton(on) {
-  $('#add-lesion').classList.toggle('on', on);
-  $('#add-lesion span').textContent = on ? 'Drag a box around the lesion on the image…' : 'Mark a lesion the AI missed';
-}
-
-function setAdding(on) {
-  const group = state.toolGroup;
-  if (p.surface) {
-    p.adding = on ? 'slide' : null;
-    p.surface.adding(on);
-  } else if (on) {
-    p.adding = primaryTool();
-    state.tools.forEach((t) => group.setToolPassive(t));
-    group.setToolActive(BOX_TOOL, { bindings: [{ mouseButton: MouseBindings.Primary }] });
-  } else if (p.adding) {
-    group.setToolPassive(BOX_TOOL);
-    setTool(p.adding);
-    p.adding = null;
-  }
-  addButton(on);
-}
-
-async function created(body, editing) {
-  try {
-    const item = await api('/findings', { method: 'POST', body: JSON.stringify(body) });
-    p.items.push(item);
-    p.active = item.key;
-    if (editing) p.editing = item.key;
-    showError('');
-    toast(editing ? 'Lesion added — set its depth in the other planes' : 'Lesion added');
-  } catch (e) {
-    showError(`Not saved (new lesion): ${e.message}`);
-  }
-  render();
-}
-
-async function addInVolume() {
-  p.adding = 'box3d';
-  addButton(true);
-  const box = await drawNewBox();
-  p.adding = null;
-  addButton(false);
-  // a box drawn on one plane gets a default depth, so it opens for editing in the other planes
-  if (box) created({ sop_instance_uid: scanSop(), frame: 1, box: toFlat(box) }, true);
-}
-
 export function step(delta) {
   const list = titled().filter((i) => FILTERS[p.filter](i));
   if (!list.length) return;
   const at = list.findIndex((i) => i.key === p.active);
   jump(list[(at + delta + list.length) % list.length]);
-}
-
-export function cancelAdding() {
-  if (!p.adding) return false;
-  if (p.volume) cancelDrawing(); else setAdding(false);
-  return true;
 }
 
 // surface: a view that draws its own finding boxes (slides) instead of the engine's annotations
@@ -268,7 +197,7 @@ export function startPanel(context, items, volume, surface = null) {
   $('#add-lesion').hidden = false;
   $('#add-lesion').addEventListener('click', () => {
     if (!volume) setAdding(!p.adding);
-    else if (p.adding) cancelDrawing();
+    else if (p.adding) paintHandlers().cancel();
     else addInVolume();
   });
   const edited = (key, box) => {
@@ -277,11 +206,11 @@ export function startPanel(context, items, volume, surface = null) {
   };
   onBoxEdited(edited);
   surface?.onEdited(edited);
-  surface?.onDrawn((sop, box) => { setAdding(false); created({ sop_instance_uid: sop, frame: 1, box }, false); });
+  surface?.onDrawn((sop, box) => { setAdding(false); created({ sop_instance_uid: sop, frame: 1, box }); });
   onBoxDrawn((imageId, box) => {
     setAdding(false);
     const [sop, frame] = where(imageId).split(':');
-    created({ sop_instance_uid: sop, frame: Number(frame), box }, false);
+    created({ sop_instance_uid: sop, frame: Number(frame), box });
   });
   document.addEventListener('mousedown', () => { p.keyboard = false; }, true);
   render();

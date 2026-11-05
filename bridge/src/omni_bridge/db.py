@@ -71,6 +71,7 @@ alter table decision drop constraint if exists decision_decision_check;
 alter table decision add constraint decision_decision_check
     check (decision in ('accept', 'reject', 'adjust', 'uncertain', 'added', 'removed', 'undecided'));
 alter table study_file add column if not exists slide_path text;
+alter table decision add column if not exists mask jsonb;
 create index if not exists decision_lookup on decision (platform_study_id, reviewer_id, finding_key, id desc);
 """
 
@@ -178,9 +179,10 @@ async def latest_decisions(conn, study_id: str, reviewer_id: str | None = None) 
 async def add_decision(conn, study_id: str, reviewer: dict, key: str, body: dict) -> None:
     await conn.execute(
         "insert into decision (platform_study_id, finding_key, reviewer_id, reviewer_name, decision, reason, "
-        "comment, sop_instance_uid, frame, box, overlay_visible, reading_ms, case_ms) "
-        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "comment, sop_instance_uid, frame, box, overlay_visible, reading_ms, case_ms, mask) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (study_id, key, reviewer["id"], reviewer.get("name"), body["decision"], body.get("reason"),
          body.get("comment"), body.get("sop_instance_uid"), body.get("frame"), body.get("box"),
-         body.get("overlay_visible"), body.get("reading_ms"), body.get("case_ms")),
+         body.get("overlay_visible"), body.get("reading_ms"), body.get("case_ms"),
+         Jsonb(body["mask"]) if body.get("mask") else None),
     )

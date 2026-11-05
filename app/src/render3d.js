@@ -100,6 +100,23 @@ export async function repaint3d() {
   if (ready && vol.with3d) paint(await ready);
 }
 
+// a painted correction changes which voxels are lesion, so the fused volume takes the new set
+document.addEventListener('omni-labelmap', async () => {
+  if (!ready) return;
+  const b = await ready;
+  const mode = b.mode;
+  lesionValues(b, 'orig');
+  const seg = cache.getVolume(SEG_VOLUME_ID)?.voxelManager.getCompleteScalarDataArray() ?? [];
+  const marked = [];
+  for (let i = 0; i < seg.length; i++) if (seg[i]) marked.push(i);
+  b.lesionIdx = Int32Array.from(marked);
+  b.original = Float32Array.from(b.lesionIdx, (i) => b.fused[i]);
+  b.mode = 'orig';
+  if (mode !== 'orig') lesionValues(b, mode);
+  b.local.invalidate();
+  if (vol.with3d) paint(b);
+});
+
 export function focus3d(geometry) {
   const vp = state.engine?.getViewport('VR3D');
   if (!vol.with3d || !vp?.getDefaultActor() || !geometry?.focus_lps) return;

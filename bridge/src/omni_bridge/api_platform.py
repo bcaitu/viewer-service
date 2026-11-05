@@ -177,6 +177,6 @@ async def reviews(study_id: str = StudyId, c=Depends(conn)):
     for d in await db.latest_decisions(c, study_id):
         entry = by_reviewer.setdefault(d["reviewer_id"], {"name": d["reviewer_name"], "decisions": []})
         entry["decisions"].append({k: d[k] for k in ("finding_key", "decision", "reason", "comment", "sop_instance_uid",
-                                                      "frame", "box", "overlay_visible", "reading_ms", "case_ms",
-                                                      "decided_at")})
+                                                      "frame", "box", "mask", "overlay_visible", "reading_ms",
+                                                      "case_ms", "decided_at")})
     return {"findings": findings, "reviewers": by_reviewer}

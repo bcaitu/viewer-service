@@ -22,7 +22,7 @@ const REASONS = {
 // one answer out of four, like a radio group: a finding can only ever carry one of them
 const ANSWERS = [
   ['accept', 'check', 'Accept', 'A', 'Real lesion, the AI marked it well'],
-  ['correct', 'adjust', 'Correct', 'C', 'Real lesion, but the size or position is wrong'],
+  ['correct', 'adjust', 'Correct', 'C', 'Real lesion, but the outline, size or position is wrong'],
   ['reject', 'close', 'Reject', 'R', 'Not a lesion'],
   ['uncertain', 'help', 'Uncertain', 'U', 'Cannot decide from these images'],
 ];
@@ -83,9 +83,46 @@ function facts(rows) {
   return dl;
 }
 
-function boxStep(i, view, on) {
+// painting a CT or MRI lesion: the brush adds voxels, the eraser takes them away; nothing is stored until Save
+export function paintControls(paint, on) {
+  const bar = node('div', 'paint');
+  const tools = node('div', 'ptools');
+  [['brush', 'adjust', 'Brush'], ['eraser', 'trash', 'Eraser']].forEach(([tool, glyph, text]) => {
+    const b = button(`mini${paint.tool === tool ? ' on' : ''}`, glyph, text, () => on.tool(tool));
+    b.title = tool === 'brush' ? 'Paint to add to the lesion' : 'Paint to remove from the lesion';
+    tools.append(b);
+  });
+  const size = node('label', 'psize');
+  size.innerHTML = `<span>Size</span><input type="range" min="1" max="20" step="1" aria-label="Brush size in millimetres"><b></b>`;
+  const input = size.querySelector('input');
+  input.value = paint.size;
+  size.querySelector('b').textContent = `${paint.size} mm`;
+  input.addEventListener('click', (e) => e.stopPropagation());
+  input.addEventListener('input', () => { size.querySelector('b').textContent = `${input.value} mm`; on.size(Number(input.value)); });
+  tools.append(size);
+  const acts = node('div', 'pacts');
+  acts.append(button('mini on', 'check', 'Save', on.done), button('mini quiet', 'close', 'Cancel', on.cancel));
+  bar.append(node('span', 'stext editing', 'Paint on any plane. Other lesions are locked and stay as they are.'), tools, acts);
+  return bar;
+}
+
+function maskStep(i, view, on) {
   const step = node('div', 'step');
-  const what = i.kind === 'mask3d' || i.kind === 'box3d' ? 'Drag the box edges in any plane' : 'Drag the box corners on the image';
+  if (view.editing) return paintControls(view.paint, on);
+  if (i.source !== 'ai') {
+    step.append(node('span', 'stext', 'Your painted lesion'), button('mini', 'adjust', 'Edit', on.editBox), button('mini quiet', 'trash', 'Remove', on.remove));
+  } else if (i.decision === 'adjust') {
+    step.append(node('span', 'stext', 'Your corrected segmentation is saved'), button('mini', 'adjust', 'Edit', on.editBox));
+  } else {
+    step.append(node('span', 'stext', 'Correct the lesion by painting its segmentation'), button('mini', 'adjust', 'Start painting', on.editBox));
+  }
+  return step;
+}
+
+function boxStep(i, view, on) {
+  if (i.kind === 'mask3d') return maskStep(i, view, on);
+  const step = node('div', 'step');
+  const what = 'Drag the box corners on the image';
   if (view.editing) {
     step.append(node('span', 'stext editing', `${what} — saved as you go`), button('mini on', 'check', 'Done', on.done));
   } else if (i.source !== 'ai') {
@@ -96,6 +133,14 @@ function boxStep(i, view, on) {
     step.append(node('span', 'stext', 'No change saved yet'), button('mini', 'adjust', 'Edit box', on.editBox));
   }
   return step;
+}
+
+export function newLesionCard(paint, on) {
+  const c = node('div', 'card reader adjust active');
+  const top = node('div', 'top');
+  top.append(node('span', 'num', 'New'), node('div', 'name', 'Lesion missed by the AI'), node('span', 'state adjust', 'Painting…'));
+  c.append(top, paintControls(paint, on));
+  return c;
 }
 
 export function card(i, view, on) {

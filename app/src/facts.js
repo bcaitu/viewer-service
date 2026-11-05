@@ -41,8 +41,13 @@ function nodeFacts(g) {
   ];
 }
 
+const volumeOf = (m) => `${Number(m.volume_cm3).toPrecision(3)} cm³`;
+
 function lesionFacts(i) {
   const g = i.geometry ?? {};
+  if (i.source !== 'ai') {
+    return [['Volume', volumeOf(g)], ['Extent', `${(g.extent_mm ?? []).map(Math.round).join(' × ')} mm · ${g.slices === 1 ? '1 slice' : `${g.slices ?? '?'} slices`}`, AXES]];
+  }
   if (state.modality === 'CT') return nodeFacts(g);
   return [
     ['Side', 'Not provided by the AI', 'needs the breast side from the MRI pipeline'],
@@ -69,7 +74,7 @@ function slideFacts(i) {
 export function factsOf(i) {
   if (state.modality === 'SM') return slideFacts(i);
   if (i.kind === 'box3d') return [['Size', size3d(i.box), AXES]];
-  if (i.kind === 'mask3d') return [...lesionFacts(i), ...(box3dOf(i) ? [['Your box', size3d(box3dOf(i)), AXES]] : [])];
+  if (i.kind === 'mask3d') return [...lesionFacts(i), ...(i.adjusted_mask ? [['Your volume', volumeOf(i.adjusted_mask), 'of the segmentation you painted']] : [])];
   const found = locate(i.sop_instance_uid, i.frame);
   if (!found) return [['Location', 'Image not in this study']];
   const box = i.adjusted_box || i.box;
