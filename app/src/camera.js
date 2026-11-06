@@ -51,9 +51,30 @@ export function zoomTarget(vp, factor, canvasPoint) {
   };
 }
 
+// how far the image may be zoomed, relative to the size that fits the pane: never so far out or in that the scan is lost
+export const ZOOM_LIMITS = [0.5, 25];
+export const ZOOM_CONFIG = { minZoomScale: ZOOM_LIMITS[0], maxZoomScale: ZOOM_LIMITS[1] };
+
+function fitScale(vp) {
+  const data = vp.getImageData?.();
+  if (!data?.dimensions) return null;
+  const [w, h] = [data.dimensions[0] * data.spacing[0], data.dimensions[1] * data.spacing[1]];
+  const aspect = vp.element.clientWidth / Math.max(1, vp.element.clientHeight);
+  return w / h > aspect ? (w / aspect) * 0.5 : h * 0.5;
+}
+
 export function zoomNow(vp, factor, canvasPoint) {
   running.delete(vp);
-  vp.setCamera(zoomTarget(vp, factor, canvasPoint));
+  // one wheel event or pinch step changes the zoom by at most 12 %
+  let f = Math.min(1.12, Math.max(1 / 1.12, factor));
+  const fit = vp.type !== 'volume3d' && fitScale(vp);
+  if (fit) {
+    const now = vp.getCamera().parallelScale;
+    const target = Math.min(fit / ZOOM_LIMITS[0], Math.max(fit / ZOOM_LIMITS[1], now / f));
+    f = now / target;
+    if (Math.abs(f - 1) < 1e-4) return;
+  }
+  vp.setCamera(zoomTarget(vp, f, canvasPoint));
   vp.render();
 }
 

@@ -28,34 +28,64 @@ export function clinicalName(i) {
   return raw && raw.toLowerCase() !== 'finding' ? raw[0].toUpperCase() + raw.slice(1) : 'Finding (no class given)';
 }
 
-function nodeFacts(g) {
+// the IASLC lymph node map
+export const STATIONS = [
+  ['1R', 'Low cervical, supraclavicular'], ['1L', 'Low cervical, supraclavicular'], ['2R', 'Upper paratracheal'], ['2L', 'Upper paratracheal'],
+  ['3a', 'Prevascular'], ['3p', 'Retrotracheal'], ['4R', 'Lower paratracheal'], ['4L', 'Lower paratracheal'], ['5', 'Subaortic (AP window)'],
+  ['6', 'Para-aortic'], ['7', 'Subcarinal'], ['8', 'Paraesophageal'], ['9', 'Pulmonary ligament'], ['10R', 'Hilar'], ['10L', 'Hilar'],
+  ['11R', 'Interlobar'], ['11L', 'Interlobar'], ['12R', 'Lobar'], ['12L', 'Lobar'], ['13R', 'Segmental'], ['13L', 'Segmental'],
+  ['14R', 'Subsegmental'], ['14L', 'Subsegmental'],
+];
+const STATION_NAME = Object.fromEntries(STATIONS);
+// short-axis size above which a node counts as enlarged: subcarinal nodes are normally larger than the others
+const CUTOFF_MM = { 7: 12 };
+const CUTOFF_NOTE = 'Short-axis cut-off: 10 mm for mediastinal and hilar stations, 12 mm for subcarinal (station 7)';
+
+export const stationOf = (i) => i.station ?? i.geometry?.pipeline?.station_code ?? null;
+export const isMerged = (i) => !!i.geometry?.pipeline?.is_conglomerate && !i.adjusted_mask;
+
+// the doctor's own measurement once they painted the lesion; the AI's until then
+export function axesOf(i) {
+  const m = i.adjusted_mask ?? (i.source !== 'ai' ? i.geometry : null);
+  if (m?.short_axis_mm != null) return { short: m.short_axis_mm, long: m.long_axis_mm, yours: true };
+  const g = i.geometry ?? {};
   const p = g.pipeline ?? {};
-  const short = p.short_axis_mm ?? g.short_axis_mm;
-  const long = p.long_axis_mm ?? g.long_axis_mm;
-  const source = p.short_axis_mm != null ? 'measured by the AI pipeline' : 'measured by the viewer on the widest axial slice';
+  return { short: p.short_axis_mm ?? g.short_axis_mm, long: p.long_axis_mm ?? g.long_axis_mm, yours: false, pipeline: p.short_axis_mm != null };
+}
+
+function nodeFacts(i) {
+  const g = i.geometry ?? {};
+  const station = stationOf(i);
+  const ax = axesOf(i);
+  const cutoff = CUTOFF_MM[station] ?? 10;
+  const source = ax.yours ? 'measured on your segmentation, on its widest axial slice' : ax.pipeline ? 'measured by the AI pipeline' : 'measured by the viewer on the widest axial slice';
+  // a blob of merged nodes has no single short axis: calling it enlarged would be wrong
+  const short = isMerged(i)
+    ? `${mm(ax.short)} · merged nodes, not one node's size — split first`
+    : `${mm(ax.short)}${ax.yours ? ' (yours)' : ''}${ax.short >= cutoff ? ` · enlarged (≥ ${cutoff} mm)` : ''}`;
+  // the station is shown, and changed, in its own menu under the facts
   return [
-    ['Station', p.station_code ? `${p.station_code} · ${p.station_desc ?? ''}`.trim() : 'Not provided by the AI'],
-    ['Short axis', `${mm(short)}${short >= 10 ? ' · enlarged (≥ 10 mm)' : ''}`, source],
-    ['Long axis', mm(long), source],
-    ['Volume', `${Number(g.volume_cm3).toPrecision(3)} cm³`],
+    ['Short axis', short, `${source}. ${CUTOFF_NOTE}${station ? ` Station ${station} · ${STATION_NAME[station] ?? ''}.` : ''}`],
+    ['Long axis', `${mm(ax.long)}${ax.yours ? ' (yours)' : ''}`, source],
+    ...(ax.yours ? [['AI axes', `${mm(i.geometry?.pipeline?.short_axis_mm ?? g.short_axis_mm)} × ${mm(i.geometry?.pipeline?.long_axis_mm ?? g.long_axis_mm)}`, 'short × long axis the AI reported']] : []),
+    ['Volume', volumeOf(i.adjusted_mask ?? g), i.adjusted_mask ? 'of your segmentation' : ''],
   ];
 }
 
 const volumeOf = (m) => `${Number(m.volume_cm3).toPrecision(3)} cm³`;
+const extentOf = (g) => `${(g.extent_mm ?? []).map(Math.round).join(' × ')} mm · ${g.slices === 1 ? '1 slice' : `${g.slices ?? '?'} slices`}`;
 
 function lesionFacts(i) {
   const g = i.geometry ?? {};
-  if (i.source !== 'ai') {
-    return [['Volume', volumeOf(g)], ['Extent', `${(g.extent_mm ?? []).map(Math.round).join(' × ')} mm · ${g.slices === 1 ? '1 slice' : `${g.slices ?? '?'} slices`}`, AXES]];
-  }
-  if (state.modality === 'CT') return nodeFacts(g);
-  return [
-    ['Side', 'Not provided by the AI', 'needs the breast side from the MRI pipeline'],
-    ['Diameter', g.long_axis_mm ? `${Math.round(g.long_axis_mm)} × ${Math.round(g.short_axis_mm)} mm` : '—',
+  if (state.modality === 'CT') return nodeFacts(i);
+  const ax = axesOf(i);
+  const rows = [
+    ['Diameter', ax.long ? `${Math.round(ax.long)} × ${Math.round(ax.short)} mm${ax.yours ? ' (yours)' : ''}` : '—',
       'longest diameter × the widest one across it, on the axial slice where the lesion is largest'],
-    ['Volume', `${Number(g.volume_cm3).toPrecision(3)} cm³`],
-    ['Extent', `${(g.extent_mm ?? []).map(Math.round).join(' × ')} mm · ${g.slices ?? '?'} slices`, AXES],
+    ['Volume', volumeOf(i.adjusted_mask ?? g), i.adjusted_mask ? 'of your segmentation' : ''],
+    ['Extent', extentOf(g), AXES],
   ];
+  return i.source === 'ai' ? [['Side', 'Not provided by the AI', 'needs the breast side from the MRI pipeline'], ...rows] : rows;
 }
 
 function slideFacts(i) {
@@ -74,7 +104,7 @@ function slideFacts(i) {
 export function factsOf(i) {
   if (state.modality === 'SM') return slideFacts(i);
   if (i.kind === 'box3d') return [['Size', size3d(i.box), AXES]];
-  if (i.kind === 'mask3d') return [...lesionFacts(i), ...(i.adjusted_mask ? [['Your volume', volumeOf(i.adjusted_mask), 'of the segmentation you painted']] : [])];
+  if (i.kind === 'mask3d') return lesionFacts(i);
   const found = locate(i.sop_instance_uid, i.frame);
   if (!found) return [['Location', 'Image not in this study']];
   const box = i.adjusted_box || i.box;
@@ -91,9 +121,15 @@ export function factsOf(i) {
 // the number used for "largest first": short axis for nodes, volume for 3-D lesions, area for boxes
 export function sizeOf(i) {
   const g = i.geometry ?? {};
-  if (i.kind === 'mask3d') return state.modality === 'CT' ? g.pipeline?.short_axis_mm ?? g.short_axis_mm ?? 0 : g.volume_cm3 ?? 0;
+  if (i.kind === 'mask3d') return state.modality === 'CT' ? axesOf(i).short ?? 0 : (i.adjusted_mask ?? g).volume_cm3 ?? 0;
   const b = box3dOf(i) ?? i.adjusted_box ?? i.box ?? [0, 0, 0, 0];
   return b.length === 6 ? (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]) / 1000 : (b[2] - b[0]) * (b[3] - b[1]);
 }
 
-export const flagsOf = (i) => i.geometry?.flags ?? [];
+// one warning per problem: merged nodes already explain an axis too large for one node
+export function flagsOf(i) {
+  const flags = i.geometry?.flags ?? [];
+  const merged = flags.some((f) => /merged into one/i.test(f));
+  // once the doctor has redrawn the lesion, the AI's warnings about its own outline no longer apply
+  return flags.filter((f) => !(merged && /too large/i.test(f)) && !(i.adjusted_mask && /merged|too large/i.test(f)));
+}

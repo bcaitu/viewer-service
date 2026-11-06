@@ -8,6 +8,9 @@ class Corners(BaseModel):
     hi: list[float] = Field(min_length=3, max_length=3)
 
 
+Point = list[float]
+
+
 # a doctor's segmentation of one lesion: per scan image ("sop" or "sop:frame"), runs of [first pixel, length] in row-major order
 class MaskIn(BaseModel):
     series_uid: str = Field(min_length=1, max_length=64)
@@ -16,6 +19,11 @@ class MaskIn(BaseModel):
     volume_cm3: float = Field(ge=0)
     focus_lps: list[float] = Field(min_length=3, max_length=3)
     box_lps: Corners
+    # the doctor's own measurement of the painted lesion, on its widest axial slice
+    long_axis_mm: float | None = Field(default=None, ge=0)
+    short_axis_mm: float | None = Field(default=None, ge=0)
+    long_axis_lps: list[Point] | None = Field(default=None, min_length=2, max_length=2)
+    short_axis_lps: list[Point] | None = Field(default=None, min_length=2, max_length=2)
 
 
 def problem(mask: MaskIn, files: dict[str, dict]) -> str | None:
@@ -49,4 +57,5 @@ def geometry_of(mask: dict) -> dict:
     lo, hi = mask["box_lps"]["lo"], mask["box_lps"]["hi"]
     return {"focus_lps": mask["focus_lps"], "box_lps": mask["box_lps"], "volume_cm3": mask["volume_cm3"],
             "voxels": mask["voxels"], "slices": len(mask["slices"]),
-            "extent_mm": [round(b - a, 1) for a, b in zip(lo, hi)]}
+            "extent_mm": [round(b - a, 1) for a, b in zip(lo, hi)],
+            **{k: mask.get(k) for k in ("long_axis_mm", "short_axis_mm", "long_axis_lps", "short_axis_lps")}}

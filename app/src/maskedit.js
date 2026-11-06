@@ -10,21 +10,8 @@ const UNDO_LIMIT = 40;
 const ed = { key: null, item: null, before: null, undo: [], redo: [], sig: null };
 let listed = [];
 
-const study = () => new URLSearchParams(location.search).get('StudyInstanceUIDs') ?? '';
-const colourSlot = (key) => `omni-colour:${study()}:${key}`;
-
-export function colourOf(key, reader) {
-  const saved = Number(localStorage.getItem(colourSlot(key)));
-  return SWATCHES[Number.isInteger(saved) && saved > 0 ? saved - 1 : reader ? 1 : 0][1];
-}
-
-export function chooseColour(key, n) {
-  localStorage.setItem(colourSlot(key), String(n + 1));
-  const rgb = SWATCHES[n][1];
-  if (shown.has(key)) setColour(shown.get(key).value, rgb);
-  if (ed.key === key) setColour(EDIT, rgb);
-  labelmapChanged();
-}
+// colours carry no meaning a doctor must learn: corrected lesions amber, lesions the doctor added cyan
+export const colourOf = (key, reader) => SWATCHES[reader ? 1 : 0][1];
 
 function aiLesion(item) {
   if (!aiVoxels.has(item.key)) aiVoxels.set(item.key, component(item.geometry.focus_lps));
@@ -33,6 +20,22 @@ function aiLesion(item) {
 
 function current(item) {
   return shown.get(item.key) ?? (item.source === 'ai' ? aiLesion(item) : { voxels: new Int32Array(), value: 0 });
+}
+
+// pieces of the AI segmentation too small to be listed as findings
+export function specks() {
+  if (!lm.volume) return [];
+  const listedVoxels = new Set();
+  listed.filter((i) => i.kind === 'mask3d' && i.source === 'ai').forEach((i) => aiLesion(i).voxels.forEach((v) => listedVoxels.add(v)));
+  const rest = [];
+  for (let i = 0; i < lm.base.length; i++) if (lm.base[i] && !listedVoxels.has(i)) rest.push(i);
+  return rest;
+}
+
+// the voxels a lesion shows now: the one being edited, a doctor's saved painting, or the AI's own
+export function lesionVoxels(item) {
+  if (ed.key === item.key) return editVoxels();
+  return item.kind === 'mask3d' && lm.volume ? current(item).voxels : null;
 }
 
 function takeAway(entry) {
@@ -151,8 +154,6 @@ export function noteSaved(key, mask) {
 
 // a new lesion gets its key only after the bridge stored it
 export function renameEdit(key) {
-  const colour = localStorage.getItem(colourSlot(ed.key));
-  if (colour) localStorage.setItem(colourSlot(key), colour);
   ed.key = key;
 }
 

@@ -3,7 +3,7 @@ import { api, authHeader, captureToken, token } from './session.js';
 import { loadStudy } from './dicomweb.js';
 import { flatPresets, openFlat, paneList, resetFlat } from './flat.js';
 import {
-  MPR, VOLUME_PRESETS, applyWindow, openVolume, resetVolume, setScanVisible, setSegOpacity, setSegVisible, vol, windowPresets,
+  MPR, SCANNER_WINDOW, VOLUME_PRESETS, applyWindow, openVolume, resetVolume, setScanVisible, setSegOpacity, setSegVisible, vol, windowPresets,
 } from './volume.js';
 import { repaint3d, setLook, setTissue, show3d } from './render3d.js';
 import { LOOK_FOR_WINDOW, looksFor } from './looks.js';
@@ -102,8 +102,15 @@ async function boot() {
   if (volume) {
     await openVolume(series, () => setPresets(VOLUME_PRESETS, { mode: 'volume', apply: apply3d }));
     if (pending3d) apply3d(pending3d);
-    windowPresets().forEach((n) => $('#preset').add(new Option(n, n)));
-    $('#preset').addEventListener('change', () => applyWindow($('#preset').value));
+    windowPresets().forEach((n, k) => $('#preset').add(new Option(k ? `${n}  (${k})` : n, n)));
+    $('#preset').addEventListener('change', () => { if ($('#preset').value !== 'Custom') applyWindow($('#preset').value); });
+    // a window dragged by hand is shown as Custom, so the menu never names a window that is not on screen
+    document.addEventListener('omni-window', (e) => {
+      if (e.detail.name === 'Custom' && !$('#preset option[value="Custom"]')) $('#preset').add(new Option('Custom', 'Custom'));
+      $('#preset').value = e.detail.name;
+    });
+    // lymph nodes are read in the mediastinal window
+    await applyWindow(state.modality === 'CT' ? 'Mediastinum' : SCANNER_WINDOW);
     registerLayer('scan', (on) => { setScanVisible(on); repaint3d(); });
     registerLayer('seg', (on) => { setSegVisible(on); repaint3d(); });
     threeDControls();
@@ -133,7 +140,7 @@ async function boot() {
     toggle3d: async () => toggle3dLayout(),
     escape: cancelAdding,
     answer,
-    ...(volume ? { segKey, segWheel } : {}),
+    ...(volume ? { segKey, segWheel, window: (k) => { const name = windowPresets()[k]; if (name) applyWindow(name); } } : {}),
   });
   say('');
   requestAnimationFrame(() => requestAnimationFrame(() => state.fit?.()));

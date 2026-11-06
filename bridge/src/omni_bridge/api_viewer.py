@@ -13,6 +13,9 @@ router = APIRouter(tags=["viewer (browser)"])
 PASS_HEADERS = ("content-type", "content-length", "content-encoding", "etag", "last-modified")
 REASONS = {"normal-tissue", "vessel", "lymph-node", "benign", "artefact", "implant", "outside-breast",
            "duplicate", "wrong-location", "inflammation", "other"}
+# IASLC lymph node map; the doctor can correct the station the AI gave
+STATIONS = {"1R", "1L", "2R", "2L", "3a", "3p", "4R", "4L", "5", "6", "7", "8", "9", "10R", "10L", "11R", "11L",
+            "12R", "12L", "13R", "13L", "14R", "14L"}
 # an image box is [x1, y1, x2, y2] in pixels; a 3-D box is [low x, y, z, high x, y, z] in patient millimetres (LPS)
 Box = list[float]
 
@@ -33,6 +36,7 @@ class DecisionIn(BaseModel):
     comment: str | None = Field(default=None, max_length=2000)
     box: Box | None = Field(default=None, min_length=4, max_length=6)
     mask: masks.MaskIn | None = None
+    station: str | None = Field(default=None, max_length=8)
     # what the doctor saw when deciding, so reader-study results can be checked for it later
     overlay_visible: bool | None = None
     reading_ms: int | None = Field(default=None, ge=0)
@@ -40,6 +44,8 @@ class DecisionIn(BaseModel):
 
     @model_validator(mode="after")
     def complete(self):
+        if self.station is not None and self.station not in STATIONS:
+            raise ValueError(f"the station must be one of the IASLC stations: {sorted(STATIONS)}")
         if self.decision == "reject" and self.reason not in REASONS:
             raise ValueError(f"a rejection needs one of these reasons: {sorted(REASONS)}")
         if self.decision in ("adjust", "added") and not (self.box or self.mask):
@@ -78,7 +84,9 @@ async def _items(c, claims: dict) -> list[dict]:
             "decision": d["decision"] if decided else None, "reason": d and d["reason"],
             "comment": d and d["comment"], "adjusted_box": d and d["decision"] == "adjust" and not d["mask"] and d["box"],
             "adjusted_mask": d and d["decision"] == "adjust" and d["mask"],
-            "confidence": f["confidence"] if decided else None, "confidence_hidden": not decided,
+            "station": d and d["station"],
+            "confidence": f["confidence"] if decided else None,
+            "confidence_hidden": not decided and f["confidence"] is not None,
             "logged": d and {k: d[k] for k in ("overlay_visible", "reading_ms", "case_ms")},
         })
     for key, d in mine.items():
@@ -86,7 +94,7 @@ async def _items(c, claims: dict) -> list[dict]:
             kind = "mask3d" if d["mask"] else "box3d" if len(d["box"] or []) == 6 else "box2d"
             items.append({"key": key, "source": "reader", "kind": kind, "sop_instance_uid": d["sop_instance_uid"],
                           "frame": d["frame"], "box": d["box"], "label": "added by reader", "decision": "added",
-                          "mask": d["mask"], "geometry": d["mask"] and masks.geometry_of(d["mask"]),
+                          "mask": d["mask"], "geometry": d["mask"] and masks.geometry_of(d["mask"]), "station": d["station"],
                           "comment": d["comment"], "confidence": None, "confidence_hidden": False})
     return items
 

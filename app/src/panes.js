@@ -98,3 +98,20 @@ export const visible = (id) => {
   const n = document.getElementById(`vp-${id}`);
   return !!n && n.offsetParent !== null && n.clientWidth > 0;
 };
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// DICOM dates are YYYYMMDD; written with the month as a word, 11 Dec 2009 cannot be read as 12 November
+export function longDate(s) {
+  if (!/^\d{8}$/.test(s ?? '')) return s ?? '';
+  return `${Number(s.slice(6))} ${MONTHS[Number(s.slice(4, 6)) - 1] ?? '?'} ${s.slice(0, 4)}`;
+}
+
+// the scanner's PatientAge (045Y), or the years between birth and the study
+export function ageOf(patientAge, birth, study) {
+  const m = /^(\d{3})([DWMY])$/.exec(patientAge ?? '');
+  if (m) return `${Number(m[1])} ${{ D: 'days', W: 'weeks', M: 'months', Y: 'years' }[m[2]]}`;
+  if (!/^\d{8}$/.test(birth ?? '') || !/^\d{8}$/.test(study ?? '')) return '';
+  const years = Number(study.slice(0, 4)) - Number(birth.slice(0, 4)) - (study.slice(4) < birth.slice(4) ? 1 : 0);
+  return `${years} years`;
+}

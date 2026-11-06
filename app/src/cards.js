@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
 import { clinicalName, flagsOf } from './facts.js';
+import { flagChip, volumeRow } from './cardextra.js';
 
 // the bridge accepts exactly these codes; the wording differs because CT findings are lymph nodes
 const REASONS = {
@@ -55,6 +56,7 @@ function choice(current, on) {
   group.setAttribute('aria-label', 'Your decision');
   ANSWERS.forEach(([value, glyph, text, key, tip]) => {
     const b = button(`opt ${value}${current === value ? ' on' : ''}`, glyph, text, on[value]);
+    b.append(node('kbd', '', key));
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(current === value));
     b.title = `${tip}  (${key})`;
@@ -86,14 +88,13 @@ function facts(rows) {
 function maskStep(i, view, on) {
   const step = node('div', 'step');
   if (view.seg) {
-    const [kind, text] = view.segStatus;
-    step.append(node('span', `stext seg ${kind}`, text || 'The painting tools are open on the image'), button('mini', 'close', 'Close tools', on.closeSeg));
+    step.append(node('span', 'stext editing', 'Editing in the toolbar above the images — press Done there when finished.'));
   } else if (i.source !== 'ai') {
     step.append(node('span', 'stext', 'Your painted lesion'), button('mini', 'brush', 'Edit', on.editBox), button('mini quiet', 'trash', 'Remove', on.remove));
   } else if (i.decision === 'adjust') {
-    step.append(node('span', 'stext', 'Your corrected segmentation is saved'), button('mini', 'brush', 'Edit', on.editBox));
+    step.append(node('span', 'stext', 'Your corrected outline is saved'), button('mini', 'brush', 'Edit', on.editBox));
   } else {
-    step.append(node('span', 'stext', 'Correct the outline with the painting tools'), button('mini', 'brush', 'Open tools', on.editBox));
+    step.append(node('span', 'stext', 'Correct the outline in the segment editor'), button('mini', 'brush', 'Edit outline', on.editBox));
   }
   return step;
 }
@@ -139,10 +140,11 @@ export function card(i, view, on) {
   const flags = flagsOf(i);
   if (flags.length) {
     const list = node('div', 'flags');
-    flags.forEach((f) => { const chip = node('div', 'flag'); chip.innerHTML = icon('warn', 13); chip.append(f); list.append(chip); });
+    flags.forEach((f) => list.append(flagChip(i, f, on)));
     c.append(list);
   }
   c.append(facts(view.facts));
+  if (i.kind === 'mask3d') c.append(volumeRow(i, view.modality, on));
 
   if (ai) {
     c.append(node('div', 'ask', 'Your decision'), choice(answer, on));
@@ -174,14 +176,15 @@ export function card(i, view, on) {
   }
   if (ai) {
     const foot = node('div', 'foot');
+    // a model that gives no confidence gets no line about it
     if (i.confidence_hidden) foot.append(node('span', 'conf', 'AI confidence appears after your decision'));
-    else if (i.confidence == null) foot.append(node('span', 'conf', 'AI confidence not provided by the model'));
-    else {
+    else if (i.confidence != null) {
       const pct = Math.round(i.confidence * 100);
       const conf = node('span', 'conf');
       conf.innerHTML = `AI confidence <span class="meter"><i style="width:${pct}%"></i></span> ${pct}%`;
       foot.append(conf);
     }
+    if (i.kind === 'mask3d' && i.decision === 'adjust' && !view.seg) foot.append(button('link', 'undo', 'Revert to the AI outline', on.revert));
     if (i.decision || view.rejecting || view.correcting) foot.append(button('link', 'close', 'Clear decision', on.clear));
     c.append(foot);
   }

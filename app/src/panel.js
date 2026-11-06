@@ -4,8 +4,12 @@ import { annotationUid, drawFindings, onBoxDrawn, onBoxEdited, removeStale, wher
 import { locate, showBox, stackViewports } from './flat.js';
 import { jumpTo } from './volume.js';
 import { focus3d } from './render3d.js';
-import { syncMasks } from './maskedit.js';
-import { closeSeg, segOpenFor, segStatus } from './segbar.js';
+import { closeSeg, segOpenFor, segStatus, startSplit } from './segbar.js';
+import { lesionVoxels, specks, syncMasks } from './maskedit.js';
+import { pieces } from './segops.js';
+import { grid } from './maskcodec.js';
+import { trackAxes } from './axes.js';
+import { centreOf, largestSliceCentre } from './measure.js';
 import { card, newLesionCard } from './cards.js';
 import { factsOf } from './facts.js';
 import { layers, registerLayer } from './layers.js';
@@ -26,6 +30,12 @@ function settle(i, decision, advance = false) {
 }
 
 const fresh = (i) => titled().find((x) => x.key === i.key) ?? i;
+
+// what a decision must carry again when only its comment or station changes
+function drawing(i) {
+  if (i.kind === 'mask3d') return { mask: (i.decision === 'adjust' ? i.adjusted_mask : i.mask) || undefined };
+  return { box: i.adjusted_box || (i.source === 'ai' ? null : i.box) };
+}
 
 // the segment editor saves and closes before an answer; a painted correction is only replaced when the doctor agrees
 async function beforeAnswer(i) {
@@ -55,12 +65,17 @@ function handlers(i) {
     reason: (reason) => decide(i, { decision: 'reject', reason, comment: i.comment ?? null }, p.keyboard),
     editBox: () => { if (!mask) p.editing = i.key; jump(i, mask ? 'paint' : null); },
     done: () => { p.editing = null; render(); },
-    closeSeg: () => closeSeg(),
     remove: () => remove(i),
-    comment: (text) => decide(i, {
-      decision: i.decision, reason: i.reason, comment: text || null,
-      ...(mask ? { mask: i.adjusted_mask || i.mask || undefined } : { box: i.adjusted_box || (i.source === 'ai' ? null : i.box) }),
-    }, false, true),
+    centre: () => look(i, 'centre'),
+    largest: () => look(i, 'largest'),
+    station: (code) => decide(fresh(i), { decision: fresh(i).decision ?? 'undecided', reason: fresh(i).reason, comment: fresh(i).comment ?? null, station: code, ...drawing(fresh(i)) }, false, true),
+    split: async (parts) => { jump(i, null); await openTools(i, null); startSplit(parts); },
+    revert: async () => {
+      if (!window.confirm('Go back to the AI outline of this lesion? Your painted version stays in the history but no longer counts.')) return;
+      if (segOpenFor() === i.key && !(await closeSeg())) return;
+      decide(i, { decision: 'undecided' });
+    },
+    comment: (text) => decide(i, { decision: i.decision, reason: i.reason, comment: text || null, ...drawing(i) }, false, true),
     clear: async () => {
       if (mask && segOpenFor() === i.key && !(await closeSeg())) return;
       clearPending(i);
@@ -70,9 +85,29 @@ function handlers(i) {
   };
 }
 
+let fragmentList = null;
+function fragments() {
+  if (!fragmentList) {
+    const mm3 = grid().sp.reduce((x, y) => x * y, 1);
+    fragmentList = pieces(specks()).map((part) => ({ mm3: part.length * mm3, show: () => jumpTo(centreOf(part)) }));
+  }
+  return fragmentList;
+}
+
+let axesFor = null;
+// the axes follow the selected lesion, and the painting while it is edited
+function axesOfActive(list) {
+  const item = list.find((i) => i.key === p.active && i.kind === 'mask3d');
+  const key = item ? `${item.key}|${item.decision}|${item.adjusted_mask?.voxels ?? item.mask?.voxels ?? ''}|${segOpenFor()}` : null;
+  if (key === axesFor) return;
+  axesFor = key;
+  trackAxes(item ? () => lesionVoxels(item) : null);
+}
+
 export function render() {
   const list = titled();
-  header(p.context, list.filter((i) => i.source === 'ai'));
+  if (p.volume) syncMasks(list);
+  header(p.context, list.filter((i) => i.source === 'ai'), p.volume ? fragments : null);
   const shown = list.filter((i) => FILTERS[p.filter](i));
   $('#findings').replaceChildren(...shown.map((i) => card(i, {
     facts: factsOf(i), active: p.active === i.key, editing: p.editing === i.key, saving: p.saving === i.key,
@@ -87,7 +122,7 @@ export function render() {
     $('#findings').append(empty);
   }
   if (p.volume) {
-    syncMasks(list);
+    axesOfActive(list);
   } else if (p.surface) {
     p.surface.draw(list.filter((i) => i.kind !== 'mask3d'), p.editing);
   } else {
@@ -112,6 +147,9 @@ export function logged(item, keep) {
 }
 
 export async function decide(item, body, advance = false, keep = false) {
+  // the station the doctor chose stays with every later answer on the same finding
+  const station = body.station !== undefined ? body.station : fresh(item).station;
+  if (station) body = { ...body, station };
   p.saving = item.key;
   render();
   try {
@@ -139,7 +177,8 @@ export function jump(item, tool = null) {
   render();
   document.querySelector(`.card[data-key="${item.key}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   if (item.kind === 'mask3d' || item.kind === 'box3d') {
-    jumpTo(item.kind === 'mask3d' ? item.geometry.focus_lps : [0, 1, 2].map((a) => (item.box[a] + item.box[a + 3]) / 2));
+    // the middle of the lesion itself, so its outline is on screen in every plane
+    jumpTo(item.kind === 'mask3d' ? centreOf(lesionVoxels(item)) ?? item.geometry.focus_lps : [0, 1, 2].map((a) => (item.box[a] + item.box[a + 3]) / 2));
     if (item.kind === 'mask3d') { focus3d(item.geometry); openTools(item, tool); } else closeSeg();
     return;
   }
@@ -148,6 +187,12 @@ export function jump(item, tool = null) {
   if (!found) return;
   annotation.selection.setAnnotationSelected(annotationUid(item.key), true);
   showBox(found, item.adjusted_box || item.box);
+}
+
+function look(item, where) {
+  const voxels = lesionVoxels(item);
+  const at = where === 'largest' ? largestSliceCentre(voxels) : centreOf(voxels);
+  if (at) jumpTo(at);
 }
 
 function nextOpen() {
@@ -208,6 +253,7 @@ export function startPanel(context, items, volume, surface = null) {
   $('#sort').addEventListener('change', () => { p.sort = $('#sort').value; render(); });
   $('#add-lesion').hidden = false;
   $('#add-lesion').addEventListener('click', () => (volume ? addInVolume() : setAdding(!p.adding)));
+  document.querySelectorAll('.pnav [data-nav]').forEach((b) => b.addEventListener('click', () => step(Number(b.dataset.nav))));
   if (volume) wireSegSaver();
   const edited = (key, box) => {
     const item = p.items.find((i) => i.key === key);

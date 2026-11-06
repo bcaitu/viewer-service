@@ -87,7 +87,7 @@ function zoomKey(key) {
   const id = state.hovered || state.active;
   const ids = anyVp(id) ? [id] : allIds();
   if (key === '0') { cfg.fit(ids); setTimeout(refreshView, 50); return; }
-  const factor = key === '-' || key === '_' ? 0.8 : 1.25;
+  const factor = key === '-' || key === '_' ? 0.87 : 1.15;
   if (cfg.zoom) { cfg.zoom(factor); return; }
   ids.map(anyVp).filter(Boolean).forEach((vp) => animate(vp, zoomTarget(vp, factor)));
 }
@@ -103,6 +103,9 @@ function onKey(e) {
     return;
   }
   if (e.altKey) return;
+  // number keys are window presets, as on a PACS; Shift+3 is the 3D view
+  if (e.code === 'Digit3' && e.shiftKey) { if (cfg.volume) button('3d').click(); return; }
+  if (/^[1-9]$/.test(k) && cfg.window) { e.preventDefault(); cfg.window(Number(k)); return; }
   const lower = k.toLowerCase();
   if (TOOL_KEYS[lower]) { activateTool(TOOL_KEYS[lower]); return; }
   if (ANSWER_KEYS[lower] && !e.shiftKey) { e.preventDefault(); cfg.answer(ANSWER_KEYS[lower]); return; }
@@ -114,7 +117,7 @@ function onKey(e) {
     ' ': () => { const id = state.hovered || state.active; if (id) toggleMaximize(id); },
     i: () => ACTIONS.invert(targets(true)), f: () => ACTIONS.flip(targets(true)), r: () => ACTIONS.rotate(targets(true)),
     h: () => button('ai').click(),
-    0: () => ACTIONS.fit(), t: () => button('text').click(), 3: () => cfg.volume && button('3d').click(),
+    0: () => ACTIONS.fit(), t: () => button('text').click(), 3: () => cfg.volume && !cfg.window && button('3d').click(),
     s: () => button(e.shiftKey ? 'scanonly' : 'side').click(), d: () => button('panel').click(), v: () => toggleLayoutMenu(),
     '?': () => ACTIONS.help(),
     escape: () => {
@@ -147,7 +150,8 @@ function pan(vp, dx, dy) {
 }
 
 const swipe = { id: null, sum: 0 };
-const SWIPE_PX_PER_SLICE = 24;
+// a trackpad moves one slice per 40 px of finger travel and never more than one per event, so a flick cannot jump far
+const SWIPE_PX_PER_SLICE = 40;
 
 function onWheel(e) {
   const id = paneOf(e.target);
@@ -160,25 +164,24 @@ function onWheel(e) {
   const r = vp.element.getBoundingClientRect();
   if (e.ctrlKey || e.metaKey) {
     // a trackpad pinch arrives as Ctrl + wheel, in much smaller steps than a mouse notch
-    zoomNow(vp, Math.exp(-d * (pad ? 0.01 : 0.0015)), [e.clientX - r.left, e.clientY - r.top]);
+    zoomNow(vp, Math.exp(-d * (pad ? 0.006 : 0.0012)), [e.clientX - r.left, e.clientY - r.top]);
   } else if (pad && !e.shiftKey && !e.altKey) {
     if (stacked && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
-      // two fingers up or down step through the slices at a steady pace, not one slice per tiny event
       if (swipe.id !== id) Object.assign(swipe, { id, sum: 0 });
       swipe.sum += e.deltaY;
-      const n = Math.trunc(swipe.sum / SWIPE_PX_PER_SLICE);
-      if (n) { swipe.sum -= n * SWIPE_PX_PER_SLICE; scroll([id], n); }
+      if (Math.abs(swipe.sum) >= SWIPE_PX_PER_SLICE) { scroll([id], Math.sign(swipe.sum)); swipe.sum = 0; }
     } else {
       pan(vp, e.deltaX, e.deltaY);
     }
   } else if (vp.type === 'volume3d' || (!stacked && !e.shiftKey && !e.altKey)) {
-    zoomNow(vp, Math.exp(-d * 0.0015), [e.clientX - r.left, e.clientY - r.top]);
+    zoomNow(vp, Math.exp(-d * 0.0012), [e.clientX - r.left, e.clientY - r.top]);
   } else if (e.shiftKey) {
     voi([id], (w, c) => [Math.max(1, w * Math.exp(d * 0.0015)), c]);
   } else if (e.altKey) {
     voi([id], (w, c) => [w, c + d * w * 0.0008]);
   } else {
-    return;
+    // a mouse wheel notch is exactly one slice, however large the browser reports the step
+    if (d) scroll([id], Math.sign(d));
   }
   // stopped on the way down, so the engine's own wheel tool never sees it
   e.preventDefault();

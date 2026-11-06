@@ -2,6 +2,7 @@ import { icon } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
 let toastTimer;
+let fragmentAt = -1;
 
 export function toast(text) {
   const t = $('#toast');
@@ -33,7 +34,30 @@ function modelLine(ai) {
   }
 }
 
-export function header(context, ai) {
+// the bridge's note about specks, said so a doctor knows what it means, with a way to look at them
+function speckNotice(w, specks) {
+  const n = document.createElement('div');
+  n.className = 'notice';
+  n.innerHTML = icon('warn', 16);
+  const list = specks?.() ?? [];
+  const body = document.createElement('div');
+  const mm3 = list.reduce((s, f) => s + f.mm3, 0);
+  body.textContent = list.length
+    ? `${list.length} tiny fragments of the AI segmentation (each under 30 voxels, ${Math.round(mm3)} mm³ together) are not listed as findings. They are shown in purple but are not reviewed and do not change any finding's size or volume.`
+    : w;
+  n.append(body);
+  if (list.length) {
+    const show = document.createElement('button');
+    show.className = 'mini';
+    const label = () => { show.textContent = fragmentAt < 0 ? 'Show the fragments one by one' : `Fragment ${fragmentAt + 1} of ${list.length} · show next`; };
+    label();
+    show.addEventListener('click', (e) => { e.stopPropagation(); fragmentAt = (fragmentAt + 1) % list.length; list[fragmentAt].show(); label(); });
+    body.append(document.createElement('br'), show);
+  }
+  return n;
+}
+
+export function header(context, ai, specks) {
   const decided = ai.filter((i) => i.decision).length;
   $('#pcount').textContent = ai.length;
   modelLine(context.ai);
@@ -42,6 +66,7 @@ export function header(context, ai) {
   $('#plabel').textContent = !ai.length ? '' : decided === ai.length ? `All ${ai.length} findings reviewed` : `${decided} of ${ai.length} reviewed`;
   $('#reviewer').textContent = `Reviewer: ${context.reviewer?.name ?? '—'}`;
   $('#notices').replaceChildren(...(context.ai?.warnings ?? []).map((w) => {
+    if (/specks smaller than/.test(w)) return speckNotice(w, specks);
     const n = document.createElement('div');
     n.className = 'notice';
     n.innerHTML = icon('warn', 16);

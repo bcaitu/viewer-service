@@ -2,7 +2,7 @@ import { setPressed } from './engine.js';
 import { authHeader } from './session.js';
 import { icon } from './icons.js';
 import { showTags } from './tags.js';
-import { setActive } from './panes.js';
+import { ageOf, longDate, setActive } from './panes.js';
 import { layers, toggleLayer } from './layers.js';
 import { scanDate } from './slide.js';
 import { slideUrl } from './slidetiles.js';
@@ -10,13 +10,14 @@ import { slideUrl } from './slidetiles.js';
 const $ = (s) => document.querySelector(s);
 const first = (d, tag) => d?.[tag]?.Value?.[0];
 const person = (v) => (v && typeof v === 'object' ? v.Alphabetic : v) ?? '';
-const date = (s) => (s?.length === 8 ? `${s.slice(6)}.${s.slice(4, 6)}.${s.slice(0, 4)}` : s ?? '');
+const date = longDate;
 
 function header(d) {
   const facts = [
     ['Patient', person(first(d, '00100010')) || 'Anonymised'],
     ['Patient ID', first(d, '00100020')],
     ['Birth date', date(first(d, '00100030'))],
+    ['Age', ageOf(first(d, '00101010'), first(d, '00100030'), first(d, '00080020'))],
     ['Sex', first(d, '00100040')],
     ['Study date', date(first(d, '00080020'))],
     ['Study', first(d, '00081030')],
@@ -25,8 +26,8 @@ function header(d) {
     ['Scanner', [first(d, '00080070'), first(d, '00081090')].filter(Boolean).join(' ')],
   ];
   // every value says what it is: a bare date reads as a birth date
-  $('#study-sum').textContent = [facts[0][1], facts[3][1] && `Sex ${facts[3][1]}`, facts[4][1] && `Study ${facts[4][1]}`]
-    .filter(Boolean).join(' · ');
+  $('#study-sum').textContent = [facts[0][1], facts[4][1] && `Sex ${facts[4][1]}`, facts[3][1] && `${facts[3][1].replace(' years', ' y')}`,
+    facts[5][1] && `Study ${facts[5][1]}`].filter(Boolean).join(' · ');
   showFacts(facts);
 }
 

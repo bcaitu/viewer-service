@@ -4,6 +4,8 @@ export const SEG_VOLUME_ID = 'SEG_VOLUME';
 export const SEG_ID = 'SEG';
 // the AI keeps its own segment numbers; the lesion being painted is 200, and each lesion a doctor painted gets its own value above it
 export const EDIT = 200;
+// the parts of a split shown before the doctor applies it
+export const PART = 190;
 const FIRST = 201;
 const LAST = 254;
 // not red, green or yellow: those are the crosshair colours
@@ -48,6 +50,7 @@ export async function createLabelmap(vol, scanVolumeId, segBuf, viewports) {
   for (const id of viewports) {
     await segmentation.addSegmentationRepresentations(id, [{ segmentationId: SEG_ID, type: LABELMAP }]);
     [1, ...lm.aiValues].forEach((v) => segmentation.config.color.setSegmentIndexColor(id, SEG_ID, v, AI_COLOUR));
+    SWATCHES.forEach(([, rgb], n) => segmentation.config.color.setSegmentIndexColor(id, SEG_ID, PART + n, [...rgb, 255]));
     segmentation.activeSegmentation.setActiveSegmentation(id, SEG_ID);
   }
   segmentation.config.style.setStyle({ type: LABELMAP }, {

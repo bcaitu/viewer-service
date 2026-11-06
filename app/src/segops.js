@@ -15,7 +15,7 @@ export function editable(range) {
   };
 }
 
-function pieces(voxels) {
+export function pieces(voxels) {
   const g = grid();
   const left = new Set(voxels);
   const found = [];

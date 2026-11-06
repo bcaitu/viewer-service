@@ -5,7 +5,8 @@ import {
 } from './engine.js';
 import { SEG_ID, createLabelmap, lm } from './labelmap.js';
 import { fetchInstance, imageIds, info } from './dicomweb.js';
-import { bindSlider, corner, headText, makePane, scaleBar, visible } from './panes.js';
+import { ZOOM_CONFIG } from './camera.js';
+import { bindSlider, corner, headText, longDate, makePane, scaleBar, visible } from './panes.js';
 
 export const MPR = ['AXIAL', 'CORONAL', 'SAGITTAL'];
 export const VOLUME_ID = 'cornerstoneStreamingImageVolume:SCAN';
@@ -13,9 +14,11 @@ export { SEG_VOLUME_ID } from './labelmap.js';
 export const PAINT = { brush: 'OmniBrush' };
 // must match the .vhead colours in app.css
 const PLANE_COLOUR = { AXIAL: '#e5534b', CORONAL: '#3fb950', SAGITTAL: '#e3b341' };
+// in the order of their keys 1 to 6
 const CT_PRESETS = {
-  'Soft tissue': [400, 40], Mediastinum: [350, 50], Lung: [1500, -600], Bone: [1800, 400], Liver: [150, 60], Brain: [80, 40],
+  Mediastinum: [350, 50], Lung: [1500, -600], Bone: [1800, 400], 'Soft tissue': [400, 40], Liver: [150, 60], Brain: [80, 40],
 };
+export const SCANNER_WINDOW = 'Scanner default';
 const SHORT = { AXIAL: 'Axial', CORONAL: 'Coronal', SAGITTAL: 'Sagittal', VR3D: '3D' };
 const SLICES = 'Slices only';
 const WITH3D = 'With 3D';
@@ -34,7 +37,6 @@ export const vol = { volume: null, ids: [], segLoaded: false, segVisible: true, 
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const letters = (v) => [...csTools.utilities.orientation.getOrientationStringLPS(v)].map((c) => RADIOLOGY[c] ?? c).join('').slice(0, 2);
-const dominant = (v) => v.map(Math.abs).reduce((best, x, a, all) => (x > all[best] ? a : best), 0);
 
 function pickSeries(series) {
   const seg = series.find((s) => s.modality === 'SEG');
@@ -46,19 +48,20 @@ function pickSeries(series) {
 function overlay(id) {
   const vp = state.engine?.getViewport(id);
   if (!vp) return;
-  const { focalPoint, viewPlaneNormal, viewUp } = vp.getCamera();
+  const { viewPlaneNormal, viewUp } = vp.getCamera();
   // flips and rotations already live in the camera vectors
   const right = cross(viewUp, viewPlaneNormal);
   const text = { top: letters(viewUp), bottom: letters(viewUp.map((x) => -x)), left: letters(right.map((x) => -x)), right: letters(right) };
   vp.element.querySelectorAll('.orient').forEach((m) => { m.textContent = text[m.dataset.side]; });
-  const a = dominant(viewPlaneNormal);
-  const pos = `${(focalPoint[a] >= 0 ? 'LPS' : 'RAI')[a]} ${Math.abs(focalPoint[a]).toFixed(1)} mm`;
   const voi = vp.getProperties().voiRange;
-  const slice = `Im ${(vp.getSliceIndex?.() ?? 0) + 1} / ${vp.getNumberOfSlices?.() ?? '?'}`;
+  const slice = `Slice ${(vp.getSliceIndex?.() ?? 0) + 1} / ${vp.getNumberOfSlices?.() ?? '?'}`;
   corner(id, 'tl', vol.header ?? []);
   const slab = vol.slab?.[id] ? (vol.slab[id] > 1000 ? 'MIP whole volume' : `MIP ${vol.slab[id]} mm`) : null;
-  corner(id, 'br', [slab, slice, pos, voi && `W ${Math.round(voi.upper - voi.lower)}  L ${Math.round((voi.upper + voi.lower) / 2)}`, scaleBar(vp)]);
-  headText(id, `${slice} · ${pos}`);
+  const manual = voi && vol.window && (Math.abs(voi.lower - vol.window.lower) > 0.5 || Math.abs(voi.upper - vol.window.upper) > 0.5);
+  if (manual && id === 'AXIAL') document.dispatchEvent(new CustomEvent('omni-window', { detail: { name: 'Custom' } }));
+  const wl = voi && `${manual ? 'Custom' : vol.windowName ?? ''} · W ${Math.round(voi.upper - voi.lower)} L ${Math.round((voi.upper + voi.lower) / 2)}`;
+  corner(id, 'br', [slab, wl, scaleBar(vp)]);
+  headText(id, slice);
   sliders[id]?.();
 }
 
@@ -77,7 +80,7 @@ function addOrientation(id) {
 function setupTools() {
   [CrosshairsTool, WindowLevelTool, ZoomTool, PanTool, LengthTool, AngleTool, StackScrollTool, TrackballRotateTool, BrushTool].forEach(addTool);
   const mpr = ToolGroupManager.createToolGroup('tg-mpr');
-  [WindowLevelTool, ZoomTool, PanTool, LengthTool, AngleTool, StackScrollTool].forEach((t) => mpr.addTool(t.toolName));
+  [WindowLevelTool, ZoomTool, PanTool, LengthTool, AngleTool, StackScrollTool].forEach((t) => mpr.addTool(t.toolName, t === ZoomTool ? ZOOM_CONFIG : {}));
   mpr.addToolInstance(PAINT.brush, BrushTool.toolName, { activeStrategy: 'FILL_INSIDE_CIRCLE', brushSize: 2.5 });
   mpr.addTool(CrosshairsTool.toolName, {
     getReferenceLineColor: (id) => PLANE_COLOUR[id],
@@ -142,7 +145,7 @@ const MR_PRESETS = {
 };
 
 export function windowPresets() {
-  return ['Scanner (DICOM)', ...Object.keys(state.modality === 'CT' ? CT_PRESETS : MR_PRESETS)];
+  return [SCANNER_WINDOW, ...Object.keys(state.modality === 'CT' ? CT_PRESETS : MR_PRESETS)];
 }
 
 export async function applyWindow(name) {
@@ -161,6 +164,8 @@ export async function applyWindow(name) {
     if (!(w > 0)) return;
     range = { lower: c - w / 2, upper: c + w / 2 };
   }
+  vol.window = range;
+  vol.windowName = name;
   MPR.forEach((id) => state.engine.getViewport(id).setProperties({ voiRange: range }));
   state.engine.renderViewports(MPR);
   document.dispatchEvent(new CustomEvent('omni-window', { detail: { name } }));
@@ -176,7 +181,7 @@ export async function openVolume(series, onPanes) {
   const tag = (t) => scan.instances[0]?.json?.[t]?.Value?.[0];
   const day = tag('00080020');
   vol.header = [vol.description, tag('00180050') && `Slice thickness ${Number(tag('00180050')).toFixed(1)} mm`,
-    day?.length === 8 && `Study date ${day.slice(6)}.${day.slice(4, 6)}.${day.slice(0, 4)}`];
+    day?.length === 8 && `Study date ${longDate(day)}`];
   [...MPR, 'VR3D'].forEach((id) => makePane(id, id === 'VR3D' ? '3D' : id[0] + id.slice(1).toLowerCase(), id));
   MPR.forEach(addOrientation);
   onPanes?.();
@@ -238,6 +243,12 @@ export function resetVolume() {
   if (vol.with3d) state.engine.getViewport('VR3D').resetCamera();
   csTools.utilities.triggerAnnotationRenderForViewportIds(MPR);
   state.engine.renderViewports([...MPR, 'VR3D'].filter(visible));
+}
+
+export function setSegOutline(on) {
+  if (!lm.volume) return;
+  segmentation.config.style.setStyle({ type: csToolsEnums.SegmentationRepresentations.Labelmap }, { renderFill: !on, renderFillInactive: !on });
+  state.engine.renderViewports(MPR);
 }
 
 export function setSegOpacity(alpha) {

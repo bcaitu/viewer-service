@@ -1,6 +1,7 @@
 import { info } from './dicomweb.js';
 import { vol } from './volume.js';
 import { lm } from './labelmap.js';
+import { measure } from './measure.js';
 
 let keys = null;
 
@@ -96,7 +97,9 @@ export function encode(voxels) {
   }
   const pad = [0, 1, 2].map((a) => (Math.abs(g.d[a]) * g.sp[0] + Math.abs(g.d[3 + a]) * g.sp[1] + Math.abs(g.d[6 + a]) * g.sp[2]) / 2);
   const r2 = (x) => Math.round(x * 100) / 100;
+  const { long_axis_mm, short_axis_mm, long_axis_lps, short_axis_lps } = measure(sorted);
   return {
+    long_axis_mm, short_axis_mm, long_axis_lps, short_axis_lps,
     series_uid: vol.scanUid, slices, voxels: sorted.length,
     volume_cm3: Math.round(sorted.length * g.sp[0] * g.sp[1] * g.sp[2] / 10) / 100,
     focus_lps: [0, 1, 2].map((a) => r2(worlds[best * 3 + a])),

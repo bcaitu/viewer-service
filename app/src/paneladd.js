@@ -36,6 +36,12 @@ export function wireSegSaver() {
       render();
       return { ...item, title: `R${p.items.filter((i) => i.source !== 'ai').length}` };
     },
+    createPart: async (mask, comment) => {
+      const item = await api('/findings', { method: 'POST', body: JSON.stringify({ sop_instance_uid: scanSop(), frame: 1, mask, comment }) });
+      p.items.push(item);
+      render();
+      return item;
+    },
     revert: (item) => decide(item, { decision: 'undecided' }),
     // the doctor is working at this spot, so the planes stay where they are
     select: (key, tool) => {
@@ -53,7 +59,7 @@ export function wireSegSaver() {
 // a CT or MRI lesion opens the segment editor; Correct and Edit open it with the brush in hand
 export function openTools(i, tool = null) {
   setLayer('seg', true);
-  openSeg(i, segLabel(i), tool);
+  return openSeg(i, segLabel(i), tool);
 }
 
 function addButton(on) {

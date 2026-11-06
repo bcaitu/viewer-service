@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OmniMammo Viewer</title>
+<title>Omni Viewer</title>
 <link rel="stylesheet" href="./src/app.css">
 <link rel="stylesheet" href="./src/panel.css">
 <link rel="stylesheet" href="./src/side.css">
@@ -13,7 +13,7 @@
 <div id="app">
   <header id="toolbar">
     <button class="tb on" data-action="side" data-icon="sidebar" data-tip="Study and files" data-key="S" aria-pressed="true"></button>
-    <div class="brand"><span data-icon="logo" data-size="22"></span><span>OmniMammo</span></div>
+    <div class="brand"><span data-icon="logo" data-size="22"></span><span>Omni Viewer</span></div>
     <span class="chip modality" id="modality">—</span>
 
     <div class="tgroup" role="toolbar" aria-label="Mouse tools">
@@ -46,8 +46,8 @@
     <div class="tgroup" role="toolbar" aria-label="Display">
       <button class="tb on" data-action="ai" data-icon="ai" data-tip="AI marks on / off" data-key="H" aria-pressed="true"></button>
       <button class="tb on" data-action="text" data-icon="text" data-tip="Text on images on / off" data-key="T" aria-pressed="true"></button>
-      <button class="tb" data-action="3d" data-only="volume" data-icon="cube" data-tip="3D view" data-key="3" aria-pressed="false"></button>
-      <label class="wsel" data-only="volume" data-tip="Window preset"><select id="preset" aria-label="Window preset"></select></label>
+      <button class="tb" data-action="3d" data-only="volume" data-icon="cube" data-tip="3D view" data-key="Shift+3" aria-pressed="false"></button>
+      <label class="wsel" data-only="volume" data-tip="Window (contrast) presets" data-key="1–6"><span class="wlab">Window</span><select id="preset" aria-label="Window preset"></select></label>
     </div>
 
     <div class="spacer"></div>
@@ -74,6 +74,9 @@
         <div class="pmodel" id="pmodel"></div>
         <div class="progress"><div class="bar" id="pbar"></div></div>
         <div class="plabel" id="plabel"></div>
+        <div class="pnav"><button data-nav="-1" title="Previous finding (← or Shift+N)">‹ Previous</button>
+          <button data-nav="1" title="Next finding (→ or N)">Next ›</button>
+          <span class="keys">A accept · C correct · R reject · U uncertain</span></div>
       </div>
       <div class="filters" id="filters" role="tablist">
         <button data-filter="all" class="on">All</button>
@@ -133,7 +136,8 @@
         <dt><kbd>W</kbd> <kbd>P</kbd> <kbd>Z</kbd> <kbd>M</kbd> <kbd>X</kbd></dt><dd>contrast, move, zoom, magnifier, crosshair</dd>
         <dt><kbd>L</kbd> <kbd>G</kbd></dt><dd>measure length, angle</dd>
         <dt><kbd>I</kbd> <kbd>F</kbd> <kbd>Shift</kbd>+<kbd>R</kbd></dt><dd>invert, flip, rotate</dd>
-        <dt><kbd>H</kbd> <kbd>T</kbd> <kbd>3</kbd></dt><dd>AI marks, text, 3D</dd>
+        <dt><kbd>H</kbd> <kbd>T</kbd> <kbd>Shift</kbd>+<kbd>3</kbd></dt><dd>AI marks, text, 3D</dd>
+        <dt><kbd>1</kbd> … <kbd>6</kbd></dt><dd>window presets — CT: 1 mediastinum, 2 lung, 3 bone, 4 soft tissue, 5 liver, 6 brain</dd>
         <dt><kbd>S</kbd> <kbd>D</kbd></dt><dd>study panel, AI findings panel (drag their inner edge to resize)</dd>
         <dt><kbd>Shift</kbd>+<kbd>S</kbd></dt><dd>scan only: hide both panels and the AI marks</dd>
         <dt><kbd>V</kbd></dt><dd>choose the pane layout</dd>
@@ -142,15 +146,15 @@
     <section>
       <h3>Segment editor (CT and MRI)</h3>
       <dl>
-        <dt>Select a lesion</dt><dd>the editor opens over the images; every change saves by itself a moment later, and when you change slice</dd>
-        <dt><kbd>B</kbd> <kbd>E</kbd></dt><dd>paint, erase with a round brush (tick Sphere to paint through neighbouring slices)</dd>
+        <dt>Select a lesion</dt><dd>the planes go to its centre and the editor opens above the images; <b>Centre</b> and <b>Largest slice</b> on the card move there again</dd>
+        <dt><kbd>B</kbd> <kbd>E</kbd></dt><dd>paint, erase with a round brush; tick <i>3D ball</i> to work through neighbouring slices. The same key again puts the tool down</dd>
         <dt><kbd>D</kbd> <kbd>K</kbd></dt><dd>draw an outline to add its inside, cut an outline to remove it</dd>
-        <dt><kbd>[</kbd> <kbd>]</kbd> or <kbd>Shift</kbd> + wheel</dt><dd>smaller / bigger brush, shown in mm of diameter</dd>
+        <dt><kbd>[</kbd> <kbd>]</kbd> or <kbd>Shift</kbd> + wheel</dt><dd>smaller / bigger brush, given as a diameter in mm</dd>
         <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></dt><dd>undo / redo</dd>
-        <dt>Operations</dt><dd>fill between slices, fill holes, smooth, grow or shrink 1 mm, keep the largest piece, remove specks</dd>
-        <dt>Intensity</dt><dd>paint, draw and operations only fill voxels in this range</dd>
-        <dt><kbd>Esc</kbd></dt><dd>first back to Navigate, then close the editor</dd>
-        <dt>Other lesions</dt><dd>stay locked while one is edited</dd>
+        <dt>Operations</dt><dd>fill between slices, fill holes, smooth, margin in mm, islands, split merged nodes — each is previewed first; Apply or Cancel</dd>
+        <dt>Limit to values</dt><dd>paint, draw and operations only fill voxels in this range (HU on CT)</dd>
+        <dt>Saving</dt><dd>every change saves by itself; the status next to <b>Done</b> says when it is saved</dd>
+        <dt><kbd>Esc</kbd></dt><dd>cancels a preview, then puts the tool down, then closes the editor</dd>
       </dl>
     </section>
   </div>

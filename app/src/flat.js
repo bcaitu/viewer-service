@@ -4,7 +4,7 @@ import {
 } from './engine.js';
 import { imageIds, info } from './dicomweb.js';
 import { BOX_TOOL, FindingBoxTool, where } from './boxes.js';
-import { animate, frameTarget } from './camera.js';
+import { ZOOM_CONFIG, animate, frameTarget } from './camera.js';
 import { bindSlider, corner, headText, makePane, scaleBar, visible } from './panes.js';
 
 const MAMMO = ['RCC', 'LCC', 'RMLO', 'LMLO'];
@@ -76,7 +76,7 @@ function overlay(p) {
 function setupTools() {
   [WindowLevelTool, PanTool, ZoomTool, MagnifyTool, LengthTool, AngleTool, StackScrollTool, FindingBoxTool].forEach(addTool);
   const group = ToolGroupManager.createToolGroup('tg-flat');
-  [WindowLevelTool, PanTool, ZoomTool, MagnifyTool, LengthTool, AngleTool, StackScrollTool].forEach((t) => group.addTool(t.toolName));
+  [WindowLevelTool, PanTool, ZoomTool, MagnifyTool, LengthTool, AngleTool, StackScrollTool].forEach((t) => group.addTool(t.toolName, t === ZoomTool ? ZOOM_CONFIG : {}));
   group.addTool(BOX_TOOL, { getTextLines: (data) => (data.label ? [data.label] : []) });
   group.setToolPassive(BOX_TOOL);
   group.setToolActive(PanTool.toolName, { bindings: [{ mouseButton: MouseBindings.Auxiliary }] });

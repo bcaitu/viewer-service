@@ -59,10 +59,11 @@ def flags(lesion: dict, modality: str) -> list[str]:
     p = lesion.get("pipeline") or {}
     out = []
     if modality == "CT":
+        short = p.get("short_axis_mm", lesion.get("short_axis_mm"))
+        # one warning per problem: merged nodes explain the large axis too
         if p.get("is_conglomerate"):
             out.append(f"Probably {p.get('sub_node_count', 'several')} nodes merged into one finding")
-        short = p.get("short_axis_mm", lesion.get("short_axis_mm"))
-        if short and short > NODE_SHORT_AXIS_LIMIT_MM:
+        elif short and short > NODE_SHORT_AXIS_LIMIT_MM:
             out.append(f"Short axis {short:.0f} mm is too large for a single node — check for merged nodes or vessels")
     if p.get("is_low_confidence"):
         out.append("The AI marks this detection as low confidence")
