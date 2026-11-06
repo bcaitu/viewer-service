@@ -10,7 +10,7 @@ import { bindSlider, corner, headText, makePane, scaleBar, visible } from './pan
 export const MPR = ['AXIAL', 'CORONAL', 'SAGITTAL'];
 export const VOLUME_ID = 'cornerstoneStreamingImageVolume:SCAN';
 export { SEG_VOLUME_ID } from './labelmap.js';
-export const PAINT = { brush: 'OmniBrush', eraser: 'OmniEraser' };
+export const PAINT = { brush: 'OmniBrush' };
 // must match the .vhead colours in app.css
 const PLANE_COLOUR = { AXIAL: '#e5534b', CORONAL: '#3fb950', SAGITTAL: '#e3b341' };
 const CT_PRESETS = {
@@ -78,8 +78,7 @@ function setupTools() {
   [CrosshairsTool, WindowLevelTool, ZoomTool, PanTool, LengthTool, AngleTool, StackScrollTool, TrackballRotateTool, BrushTool].forEach(addTool);
   const mpr = ToolGroupManager.createToolGroup('tg-mpr');
   [WindowLevelTool, ZoomTool, PanTool, LengthTool, AngleTool, StackScrollTool].forEach((t) => mpr.addTool(t.toolName));
-  mpr.addToolInstance(PAINT.brush, BrushTool.toolName, { activeStrategy: 'FILL_INSIDE_CIRCLE', brushSize: 4 });
-  mpr.addToolInstance(PAINT.eraser, BrushTool.toolName, { activeStrategy: 'ERASE_INSIDE_CIRCLE', brushSize: 4 });
+  mpr.addToolInstance(PAINT.brush, BrushTool.toolName, { activeStrategy: 'FILL_INSIDE_CIRCLE', brushSize: 2.5 });
   mpr.addTool(CrosshairsTool.toolName, {
     getReferenceLineColor: (id) => PLANE_COLOUR[id],
     // a gap around the centre keeps the lines off the lesion a jump lands on

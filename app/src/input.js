@@ -94,6 +94,8 @@ function zoomKey(key) {
 
 function onKey(e) {
   if (e.target.closest?.('input, textarea, select') || document.querySelector('dialog[open]')) return;
+  // the segment editor's keys come first while it is open
+  if (cfg.segKey?.(e)) { e.preventDefault(); return; }
   const k = e.key;
   if (e.ctrlKey || e.metaKey) {
     // the image zooms instead of the browser page
@@ -151,6 +153,7 @@ function onWheel(e) {
   const id = paneOf(e.target);
   const vp = anyVp(id);
   if (!vp) return;
+  if (cfg.segWheel?.(e)) { e.preventDefault(); e.stopPropagation(); return; }
   const pad = isTrackpad(e);
   const d = delta(e);
   const stacked = vp.type === 'orthographic' || (vp.type === 'stack' && vp.getImageIds().length > 1);

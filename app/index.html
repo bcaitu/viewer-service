@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="./src/app.css">
 <link rel="stylesheet" href="./src/panel.css">
 <link rel="stylesheet" href="./src/side.css">
+<link rel="stylesheet" href="./src/segbar.css">
 </head>
 <body>
 <div id="app">
@@ -88,7 +89,7 @@
         <div id="error" role="alert" hidden></div>
         <div id="findings"></div>
         <button id="add-lesion" data-icon="plus" hidden><span>Mark a lesion the AI missed</span></button>
-        <div id="volume-note" hidden>Select a lesion to centre every plane on it. Correct paints the segmentation itself.</div>
+        <div id="volume-note" hidden>Select a lesion: every plane centres on it and the segment editor opens on the image.</div>
       </div>
       <div class="pfoot">
         <div id="reviewer"></div>
@@ -136,6 +137,20 @@
         <dt><kbd>S</kbd> <kbd>D</kbd></dt><dd>study panel, AI findings panel (drag their inner edge to resize)</dd>
         <dt><kbd>Shift</kbd>+<kbd>S</kbd></dt><dd>scan only: hide both panels and the AI marks</dd>
         <dt><kbd>V</kbd></dt><dd>choose the pane layout</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Segment editor (CT and MRI)</h3>
+      <dl>
+        <dt>Select a lesion</dt><dd>the editor opens over the images; every change saves by itself a moment later, and when you change slice</dd>
+        <dt><kbd>B</kbd> <kbd>E</kbd></dt><dd>paint, erase with a round brush (tick Sphere to paint through neighbouring slices)</dd>
+        <dt><kbd>D</kbd> <kbd>K</kbd></dt><dd>draw an outline to add its inside, cut an outline to remove it</dd>
+        <dt><kbd>[</kbd> <kbd>]</kbd> or <kbd>Shift</kbd> + wheel</dt><dd>smaller / bigger brush, shown in mm of diameter</dd>
+        <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></dt><dd>undo / redo</dd>
+        <dt>Operations</dt><dd>fill between slices, fill holes, smooth, grow or shrink 1 mm, keep the largest piece, remove specks</dd>
+        <dt>Intensity</dt><dd>paint, draw and operations only fill voxels in this range</dd>
+        <dt><kbd>Esc</kbd></dt><dd>first back to Navigate, then close the editor</dd>
+        <dt>Other lesions</dt><dd>stay locked while one is edited</dd>
       </dl>
     </section>
   </div>

@@ -1,0 +1,56 @@
+/* the segment editor: a floating toolbar over the images, like Slicer's Segment Editor */
+#segbar {
+  position: fixed; z-index: 30; display: grid; gap: 6px; padding: 7px 9px;
+  border: 1px solid var(--line-2); border-radius: 12px; background: rgba(16, 19, 23, .96);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .55); font-size: 12.5px; color: var(--fg); backdrop-filter: blur(6px);
+}
+#segbar[hidden] { display: none; }
+#segbar button { font: inherit; color: inherit; cursor: pointer; }
+.sbtop, .sbopts, .sbbrush, .sbsize, .sbtools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sbmenu { position: relative; }
+.sbops { position: absolute; top: 32px; right: 0; z-index: 3; display: grid; gap: 3px; min-width: 230px; padding: 6px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line-2); box-shadow: 0 10px 26px rgba(0,0,0,.5); }
+.sbops[hidden] { display: none; }
+.sbops .op { justify-content: flex-start; height: 30px; border-color: transparent; background: transparent; }
+.sbops .op:hover { background: var(--surface-3); }
+.sbops .op.quiet { color: var(--muted) !important; border-top: 1px solid var(--line); border-radius: 0; }
+.grip { display: grid; place-items: center; width: 18px; color: var(--faint); cursor: grab; }
+.swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #000; padding: 0; }
+.swatches { position: absolute; top: 40px; left: 30px; display: grid; grid-template-columns: repeat(4, 24px); gap: 6px; padding: 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line-2); z-index: 2; }
+.swatches[hidden] { display: none; }
+.swatches button { width: 24px; height: 24px; border-radius: 50%; border: 1px solid #000; padding: 0; }
+.sbname { font-weight: 650; white-space: nowrap; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+.sbtools { gap: 2px; padding: 2px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); }
+.sbtool { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--muted) !important; }
+.sbtool:hover { background: var(--surface-3); color: var(--fg) !important; }
+.sbtool.on { background: #3a2f12; color: #ffe4a3 !important; box-shadow: inset 0 0 0 1px #8a6d22; }
+.sbbtn { height: 26px; min-width: 26px; padding: 0 7px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--surface-2); display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.sbbtn:hover:not(:disabled) { background: var(--surface-3); }
+.sbbtn:disabled { opacity: .35; cursor: default !important; }
+.sbbtn.chip { min-width: 30px; font-variant-numeric: tabular-nums; }
+.sbbtn.link { border-color: transparent; background: transparent; color: var(--muted) !important; }
+.sbbtn.link:hover { color: var(--fg) !important; }
+.sbbtn.op { color: #cfd8e1 !important; }
+.sbstatus { margin-left: auto; max-width: 340px; font-size: 12px; color: var(--muted); text-align: right; }
+.sbstatus[data-kind="saved"] { color: var(--ok); }
+.sbstatus[data-kind="saving"], .sbstatus[data-kind="dirty"] { color: var(--adjust); }
+.sbstatus[data-kind="error"] { color: var(--bad); cursor: pointer; text-decoration: underline; }
+.sbstatus[data-kind="warn"] { color: var(--warn); }
+.sblab { color: var(--muted); font-weight: 600; }
+.sbsize input[type=number] { width: 56px; height: 26px; padding: 0 6px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--bg); color: var(--fg); font: inherit; font-weight: 700; text-align: right; }
+.sbsize input[type=range] { width: 90px; }
+.sbvox { color: var(--faint); font-size: 11.5px; }
+.sbcheck { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); cursor: pointer; }
+.sbrange input[type=number] { width: 62px; height: 24px; padding: 0 5px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--bg); color: var(--fg); font: inherit; }
+.sbopts { gap: 12px; padding-top: 6px; border-top: 1px solid var(--line); }
+.sbopts .sbbrush, .sbopts .sbdraw { display: none; }
+.sbopts[data-tool="paint"] .sbbrush, .sbopts[data-tool="erase"] .sbbrush { display: flex; }
+.sbopts[data-tool="draw"] .sbdraw, .sbopts[data-tool="cut"] .sbdraw { display: block; color: var(--muted); }
+.sbopts[data-tool="erase"] .sbrange, .sbopts[data-tool="cut"] .sbrange { display: none; }
+.sbopts[data-tool="navigate"] .sbrange::before { content: "Masking: "; color: var(--faint); }
+.sbops { gap: 5px; }
+/* the outline being drawn with Draw or Cut */
+svg.segdraw { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+svg.segdraw polygon { fill: rgba(240, 198, 116, .18); stroke: #ffe4a3; stroke-width: 1.5; stroke-dasharray: 5 3; }
+svg.segdraw polygon.cut { fill: rgba(240, 98, 90, .16); stroke: #f0625a; }
+body[data-segtool="draw"] #grid .vcanvas, body[data-segtool="cut"] #grid .vcanvas { cursor: crosshair; }
+.stext.seg.saved { color: var(--ok); } .stext.seg.error { color: var(--bad); } .stext.seg.saving, .stext.seg.dirty { color: var(--adjust); }

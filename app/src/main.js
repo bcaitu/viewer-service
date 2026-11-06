@@ -16,6 +16,7 @@ import { layers, registerLayer, setLayer, toggleLayer } from './layers.js';
 import { wireSidebars } from './sidebars.js';
 import { decorate } from './icons.js';
 import { wireInput } from './input.js';
+import { segKey, segWheel } from './segbar.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -132,6 +133,7 @@ async function boot() {
     toggle3d: async () => toggle3dLayout(),
     escape: cancelAdding,
     answer,
+    ...(volume ? { segKey, segWheel } : {}),
   });
   say('');
   requestAnimationFrame(() => requestAnimationFrame(() => state.fit?.()));

@@ -41,6 +41,7 @@ export function setTool(name) {
   state.tools.forEach((t) => group?.setToolPassive(t));
   if (group && name !== 'Pointer') group.setToolActive(name, { bindings: [{ mouseButton: MouseBindings.Primary }] });
   state.tool = name;
+  document.dispatchEvent(new CustomEvent('omni-tool', { detail: name }));
   document.querySelectorAll('button[data-tool]').forEach((b) => {
     b.classList.toggle('on', b.dataset.tool === name);
     b.setAttribute('aria-pressed', String(b.dataset.tool === name));

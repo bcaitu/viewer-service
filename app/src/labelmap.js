@@ -2,11 +2,17 @@ import { adaptersSEG, csToolsEnums, metaData, segmentation, volumeLoader } from 
 
 export const SEG_VOLUME_ID = 'SEG_VOLUME';
 export const SEG_ID = 'SEG';
-// the AI keeps its own segment numbers; the doctor's paint uses values far above them
-export const VALUE = { edit: 200, fixed: 201, added: 202 };
+// the AI keeps its own segment numbers; the lesion being painted is 200, and each lesion a doctor painted gets its own value above it
+export const EDIT = 200;
+const FIRST = 201;
+const LAST = 254;
 // not red, green or yellow: those are the crosshair colours
 const AI_COLOUR = [210, 124, 255, 255];
-const COLOUR = { [VALUE.edit]: [255, 255, 255, 255], [VALUE.fixed]: [240, 198, 116, 255], [VALUE.added]: [57, 197, 207, 255] };
+export const SWATCHES = [
+  ['Amber', [240, 198, 116]], ['Cyan', [57, 197, 207]], ['Pink', [255, 126, 182]], ['Orange', [255, 159, 67]],
+  ['Blue', [77, 159, 255]], ['Violet', [180, 140, 255]], ['Teal', [46, 230, 168]], ['White', [245, 245, 245]],
+];
+const slots = new Map();
 const LABELMAP = csToolsEnums.SegmentationRepresentations.Labelmap;
 
 export const lm = { volume: null, base: null, viewports: [], aiValues: [] };
@@ -42,7 +48,6 @@ export async function createLabelmap(vol, scanVolumeId, segBuf, viewports) {
   for (const id of viewports) {
     await segmentation.addSegmentationRepresentations(id, [{ segmentationId: SEG_ID, type: LABELMAP }]);
     [1, ...lm.aiValues].forEach((v) => segmentation.config.color.setSegmentIndexColor(id, SEG_ID, v, AI_COLOUR));
-    Object.entries(COLOUR).forEach(([v, c]) => segmentation.config.color.setSegmentIndexColor(id, SEG_ID, Number(v), c));
     segmentation.activeSegmentation.setActiveSegmentation(id, SEG_ID);
   }
   segmentation.config.style.setStyle({ type: LABELMAP }, {
@@ -60,14 +65,28 @@ export function labelmapChanged() {
   document.dispatchEvent(new CustomEvent('omni-labelmap'));
 }
 
+export function valueFor(key) {
+  if (!slots.has(key)) {
+    const used = new Set(slots.values());
+    let v = FIRST;
+    while (used.has(v) && v < LAST) v += 1;
+    slots.set(key, v);
+  }
+  return slots.get(key);
+}
+
+export function setColour(value, rgb) {
+  lm.viewports.forEach((id) => segmentation.config.color.setSegmentIndexColor(id, SEG_ID, value, [...rgb, 255]));
+}
+
 // the brush may write only the value in hand: every other lesion is locked while one is painted
 export function lockAllBut(value) {
-  const values = value == null ? [] : [...lm.aiValues, ...Object.values(VALUE)];
-  [...new Set([...lm.aiValues, ...Object.values(VALUE)])].forEach((v) => {
+  const all = [...new Set([...lm.aiValues, EDIT, ...slots.values()])];
+  all.forEach((v) => {
     segmentation.segmentIndex.setActiveSegmentIndex(SEG_ID, v);
-    segmentation.segmentLocking.setSegmentIndexLocked(SEG_ID, v, values.includes(v) && v !== value);
+    segmentation.segmentLocking.setSegmentIndexLocked(SEG_ID, v, value != null && v !== value);
   });
-  segmentation.segmentIndex.setActiveSegmentIndex(SEG_ID, value ?? VALUE.edit);
+  segmentation.segmentIndex.setActiveSegmentIndex(SEG_ID, value ?? EDIT);
 }
 
 export const LABELMAP_TYPE = LABELMAP;

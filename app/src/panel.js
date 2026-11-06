@@ -4,13 +4,14 @@ import { annotationUid, drawFindings, onBoxDrawn, onBoxEdited, removeStale, wher
 import { locate, showBox, stackViewports } from './flat.js';
 import { jumpTo } from './volume.js';
 import { focus3d } from './render3d.js';
-import { cancelPaint, paintState, paintingKey, syncMasks } from './maskedit.js';
+import { syncMasks } from './maskedit.js';
+import { closeSeg, segOpenFor, segStatus } from './segbar.js';
 import { card, newLesionCard } from './cards.js';
 import { factsOf } from './facts.js';
 import { layers, registerLayer } from './layers.js';
 import { header, showError, toast } from './panelhead.js';
 import { $, FILTERS, clearPending, p, titled } from './panelstate.js';
-import { addInVolume, busy, created, paint, paintHandlers, saveNew, savePaint, setAdding } from './paneladd.js';
+import { addInVolume, created, openTools, setAdding, wireSegSaver } from './paneladd.js';
 
 export { cancelAdding } from './paneladd.js';
 
@@ -24,37 +25,47 @@ function settle(i, decision, advance = false) {
   else if (advance) nextOpen();
 }
 
+const fresh = (i) => titled().find((x) => x.key === i.key) ?? i;
+
+// the segment editor saves and closes before an answer; a painted correction is only replaced when the doctor agrees
+async function beforeAnswer(i) {
+  if (i.kind !== 'mask3d') return true;
+  if (segOpenFor() === i.key && !(await closeSeg())) return false;
+  return fresh(i).decision !== 'adjust'
+    || window.confirm('Replace your painted correction with this answer? The painting stays in the history but no longer counts.');
+}
+
 function handlers(i) {
   const mask = i.kind === 'mask3d';
-  const guard = (fn) => (...a) => (paintingKey() && paintingKey() !== i.key ? busy() : fn(...a));
+  const answerWith = (fn) => async () => { if (await beforeAnswer(i)) fn(fresh(i)); };
   return {
-    ...paintHandlers(() => savePaint(i)),
-    select: () => { if (!paintingKey()) jump(i); else if (paintingKey() !== i.key) busy(); },
-    accept: guard(() => { if (paintingKey()) cancelPaint(); settle(i, 'accept'); }),
-    correct: guard(() => {
+    select: () => jump(i),
+    accept: answerWith((x) => settle(x, 'accept')),
+    correct: () => {
       clearPending(i);
       p.correcting.add(i.key);
-      if (!mask) { p.editing = i.key; jump(i); } else if (i.decision === 'adjust') jump(i); else paint(i);
+      if (!mask) p.editing = i.key;
+      jump(i, mask ? 'paint' : null);
+    },
+    reject: answerWith((x) => {
+      if (x.decision === 'reject') return;
+      clearPending(x); p.editing = null; p.rejecting.add(x.key); render();
     }),
-    reject: guard(() => {
-      if (i.decision === 'reject') return;
-      if (paintingKey()) cancelPaint();
-      clearPending(i); p.editing = null; p.rejecting.add(i.key); render();
-    }),
-    uncertain: guard(() => { if (paintingKey()) cancelPaint(); settle(i, 'uncertain'); }),
+    uncertain: answerWith((x) => settle(x, 'uncertain')),
     reason: (reason) => decide(i, { decision: 'reject', reason, comment: i.comment ?? null }, p.keyboard),
-    editBox: guard(() => paint(i)),
-    ...(mask ? {} : { done: () => { p.editing = null; render(); } }),
-    remove: guard(() => remove(i)),
+    editBox: () => { if (!mask) p.editing = i.key; jump(i, mask ? 'paint' : null); },
+    done: () => { p.editing = null; render(); },
+    closeSeg: () => closeSeg(),
+    remove: () => remove(i),
     comment: (text) => decide(i, {
       decision: i.decision, reason: i.reason, comment: text || null,
       ...(mask ? { mask: i.adjusted_mask || i.mask || undefined } : { box: i.adjusted_box || (i.source === 'ai' ? null : i.box) }),
     }, false, true),
-    clear: () => {
-      if (paintingKey() === i.key) cancelPaint();
+    clear: async () => {
+      if (mask && segOpenFor() === i.key && !(await closeSeg())) return;
       clearPending(i);
       p.editing = null;
-      if (i.decision) decide(i, { decision: 'undecided' }); else render();
+      if (fresh(i).decision) decide(i, { decision: 'undecided' }); else render();
     },
   };
 }
@@ -65,10 +76,11 @@ export function render() {
   const shown = list.filter((i) => FILTERS[p.filter](i));
   $('#findings').replaceChildren(...shown.map((i) => card(i, {
     facts: factsOf(i), active: p.active === i.key, editing: p.editing === i.key, saving: p.saving === i.key,
-    rejecting: p.rejecting.has(i.key), correcting: p.correcting.has(i.key), modality: state.modality, paint: paintState(),
+    rejecting: p.rejecting.has(i.key), correcting: p.correcting.has(i.key), modality: state.modality,
+    seg: segOpenFor() === i.key, segStatus: segStatus(),
   }, handlers(i))));
-  if (p.adding === 'mask') $('#findings').prepend(newLesionCard(paintState(), paintHandlers(saveNew)));
-  if (!shown.length && p.adding !== 'mask') {
+  if (segOpenFor() === 'new') $('#findings').prepend(newLesionCard({ segStatus: segStatus() }));
+  if (!shown.length && segOpenFor() !== 'new') {
     const empty = document.createElement('div');
     empty.className = 'empty';
     empty.textContent = !p.context.ai ? 'The AI has not analysed this study yet.' : !list.length ? 'The AI marked nothing in this study.' : 'No findings in this group.';
@@ -88,7 +100,7 @@ export function render() {
 const replace = (updated) => { p.items = p.items.map((i) => (i.key === updated.key ? updated : i)); };
 
 // what the doctor could see and how long they looked, stored with every decision for the reader study
-function logged(item, keep) {
+export function logged(item, keep) {
   if (keep && item.logged) return item.logged;
   const now = performance.now();
   const since = p.active === item.key ? Math.max(p.focusAt, p.lastAt) : p.lastAt;
@@ -109,7 +121,7 @@ export async function decide(item, body, advance = false, keep = false) {
     showError('');
     toast(body.decision === 'undecided' ? 'Decision cleared' : 'Saved');
   } catch (e) {
-    showError(`Not saved (${item.key}): ${e.message}${body.mask ? ' — your painting is kept: press Edit, then Save to send it again' : ''}`);
+    showError(`Not saved (${item.key}): ${e.message}`);
     advance = false;
     return false;
   } finally {
@@ -120,14 +132,15 @@ export async function decide(item, body, advance = false, keep = false) {
   return true;
 }
 
-export function jump(item) {
+// a CT or MRI lesion also opens the segment editor for it, with a tool in hand when one is asked for
+export function jump(item, tool = null) {
   if (p.active !== item.key) p.focusAt = performance.now();
   p.active = item.key;
   render();
   document.querySelector(`.card[data-key="${item.key}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   if (item.kind === 'mask3d' || item.kind === 'box3d') {
     jumpTo(item.kind === 'mask3d' ? item.geometry.focus_lps : [0, 1, 2].map((a) => (item.box[a] + item.box[a + 3]) / 2));
-    if (item.kind === 'mask3d') focus3d(item.geometry);
+    if (item.kind === 'mask3d') { focus3d(item.geometry); openTools(item, tool); } else closeSeg();
     return;
   }
   if (p.surface) { p.surface.show(item.sop_instance_uid, item.adjusted_box || item.box); return; }
@@ -146,7 +159,6 @@ function nextOpen() {
 
 // keyboard answers act on the selected finding, or on the first one still to review
 export function answer(kind) {
-  if (paintingKey()) return;
   const list = titled().filter((i) => i.source === 'ai');
   const item = list.find((i) => i.key === p.active) ?? list.find((i) => !i.decision);
   if (!item) return;
@@ -165,7 +177,7 @@ export function answer(kind) {
   }
 }
 
-async function remove(item) {
+export async function remove(item) {
   try {
     await api(`/findings/${item.key}`, { method: 'DELETE' });
     p.items = p.items.filter((i) => i.key !== item.key);
@@ -195,11 +207,8 @@ export function startPanel(context, items, volume, surface = null) {
   }));
   $('#sort').addEventListener('change', () => { p.sort = $('#sort').value; render(); });
   $('#add-lesion').hidden = false;
-  $('#add-lesion').addEventListener('click', () => {
-    if (!volume) setAdding(!p.adding);
-    else if (p.adding) paintHandlers().cancel();
-    else addInVolume();
-  });
+  $('#add-lesion').addEventListener('click', () => (volume ? addInVolume() : setAdding(!p.adding)));
+  if (volume) wireSegSaver();
   const edited = (key, box) => {
     const item = p.items.find((i) => i.key === key);
     if (item) decide(item, { decision: item.source === 'ai' ? 'adjust' : 'added', box, comment: item.comment ?? null });
