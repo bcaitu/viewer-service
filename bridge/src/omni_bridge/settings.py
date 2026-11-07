@@ -6,9 +6,6 @@ MIN_SECRET_LENGTH = 32
 
 @dataclass(frozen=True)
 class Settings:
-    orthanc_url: str
-    orthanc_user: str
-    orthanc_password: str
     database_url: str
     api_key: str
     token_secret: bytes
@@ -16,8 +13,18 @@ class Settings:
     public_url: str
     viewer_dist: str
     max_file_bytes: int
-    allowed_file_hosts: frozenset[str]
-    slide_dir: str
+    object_store_url: str
+    object_store_access_key: str
+    object_store_secret_key: str
+    object_store_region: str
+    cache_bytes: int
+    backup_bucket: str
+    backup_prefix: str
+    backup_access_key: str
+    backup_secret_key: str
+    backup_interval_hours: float
+    alert_telegram_token: str
+    alert_telegram_chat: str
 
 
 def _secret(name: str) -> str:
@@ -27,12 +34,17 @@ def _secret(name: str) -> str:
     return value
 
 
+def _required(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"{name} must be set")
+    return value
+
+
 def load() -> Settings:
     env = os.environ
+    backup_bucket = env.get("BACKUP_BUCKET", "").strip()
     return Settings(
-        orthanc_url=env.get("ORTHANC_URL", "http://orthanc:8042").rstrip("/"),
-        orthanc_user=env.get("ORTHANC_USER", ""),
-        orthanc_password=env.get("ORTHANC_PASSWORD", ""),
         database_url=env["DATABASE_URL"],
         api_key=_secret("BRIDGE_API_KEY"),
         token_secret=_secret("BRIDGE_TOKEN_SECRET").encode(),
@@ -40,6 +52,16 @@ def load() -> Settings:
         public_url=env.get("PUBLIC_URL", "").rstrip("/"),
         viewer_dist=env.get("VIEWER_DIST", "/app/viewer"),
         max_file_bytes=int(env.get("MAX_FILE_BYTES", str(2 * 1024**3))),
-        allowed_file_hosts=frozenset(h.strip() for h in env.get("ALLOWED_FILE_HOSTS", "").split(",") if h.strip()),
-        slide_dir=env.get("SLIDE_DIR", "/data/slides"),
+        object_store_url=_required("OBJECT_STORE_URL").rstrip("/"),
+        object_store_access_key=_required("OBJECT_STORE_ACCESS_KEY"),
+        object_store_secret_key=_required("OBJECT_STORE_SECRET_KEY"),
+        object_store_region=env.get("OBJECT_STORE_REGION", "us-east-1"),
+        cache_bytes=int(env.get("CACHE_MB", "512")) * 1024**2,
+        backup_bucket=backup_bucket,
+        backup_prefix=env.get("BACKUP_PREFIX", "omni-viewer-backups").strip("/"),
+        backup_access_key=_required("BACKUP_ACCESS_KEY") if backup_bucket else "",
+        backup_secret_key=_required("BACKUP_SECRET_KEY") if backup_bucket else "",
+        backup_interval_hours=float(env.get("BACKUP_INTERVAL_HOURS", "24")),
+        alert_telegram_token=env.get("ALERT_TELEGRAM_TOKEN", ""),
+        alert_telegram_chat=env.get("ALERT_TELEGRAM_CHAT", ""),
     )

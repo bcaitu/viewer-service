@@ -17,7 +17,7 @@ const OPS = `<div class="opgroup"><b>Fill between slices</b><span>Outline the le
     <button class="sbbtn" data-op="grow">Grow</button><button class="sbbtn" data-op="shrink">Shrink</button></div>
   <div class="opgroup"><b>Islands</b><span>Pieces not touching the rest of the lesion.</span>
     <button class="sbbtn" data-op="largest">Keep largest</button><button class="sbbtn" data-op="specks">Remove under 10 voxels</button></div>
-  <div class="opgroup split"><b>Split merged nodes</b><span>Cut the lesion into
+  <div class="opgroup opsplit"><b>Split merged nodes</b><span>Cut the lesion into
     <input type="number" data-n="parts" value="2" min="2" max="12" step="1" aria-label="Number of nodes"> nodes where it is thinnest; each becomes its own finding.</span>
     <button class="sbbtn" data-op="split">Preview</button></div>`;
 

@@ -1,178 +1,118 @@
-import hashlib
 import io
-import re
-import tarfile
-import uuid
-import zipfile
-from pathlib import Path
-from urllib.parse import urlparse
+import json
+from concurrent.futures import ThreadPoolExecutor
 
-import httpx
-import pydicom
 from PIL import Image, UnidentifiedImageError
 
 from . import slide
-from .orthanc import Orthanc
+from .dicomindex import DicomError, image_index, index, is_dicom, repaired_bytes, stable_uid
+from .objstore import Location, ObjectStore, ObjectStoreError
+from .zipobj import ZipError, is_zip, members, read_member
 
-UID_NAMESPACE = uuid.UUID("6f1d4c52-9b0e-4c55-9a43-2f6f0c9d8e11")
-IMAGE_MIME = {"PNG": "image/png", "JPEG": "image/jpeg"}
 ARCHIVE_MAX_MEMBERS = 20000
-VALID_UID = re.compile(r"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))*$")
+HEAD_BYTES = 4096
+PARALLEL_READS = 8
+IMAGE_FORMATS = {"PNG", "JPEG"}
 
 
 class IngestError(ValueError):
     pass
 
 
-def stable_uid(*parts: str) -> str:
-    return f"2.25.{uuid.uuid5(UID_NAMESPACE, '/'.join(parts)).int}"
+# the platform names a file by a link into its object store; the bridge reads it there with its own read-only key
+def locate(store: ObjectStore, url: str | None, bucket: str | None, key: str | None) -> Location:
+    if bucket and key:
+        return Location(bucket, key)
+    loc = store.locate(url or "")
+    if loc is None:
+        raise IngestError(f"files must be links into the object store {store.hostname}, or name their bucket and key")
+    return loc
 
 
-def _valid(uid: str) -> bool:
-    return len(uid) <= 64 and bool(VALID_UID.match(uid))
+def _member(store: ObjectStore, loc: Location, size: int, m, file_id: str) -> tuple[dict | None, bytes | None, tuple | None]:
+    data, offset = read_member(store, loc, m, size)
+    if m.name.endswith("metadata.json"):
+        return None, None, (m.name, data)
+    if not is_dicom(data):
+        return None, None, None
+    entry = index(data)
+    entry.update(location={"bucket": loc.bucket, "key": loc.key, "member": m.as_dict(offset)},
+                 file_id=f"{file_id}/{m.name}", name=m.name)
+    return entry, repaired_bytes(data) if entry["modality"] == "SEG" else None, None
 
 
-def repair_uids(data: bytes) -> tuple[bytes, dict[str, str]]:
-    ds = pydicom.dcmread(io.BytesIO(data))
-    replaced: dict[str, str] = {}
-
-    def fix(value: str) -> str:
-        if _valid(value):
-            return value
-        # derived from the original, so references between files stay consistent
-        replaced.setdefault(value, stable_uid("repaired", value))
-        return replaced[value]
-
-    def walk(dataset) -> None:
-        for elem in dataset:
-            if elem.VR == "SQ":
-                for item in elem.value:
-                    walk(item)
-            elif elem.VR == "UI" and elem.value:
-                values = elem.value if elem.VM > 1 else [elem.value]
-                fixed = [fix(str(v)) for v in values]
-                elem.value = fixed if elem.VM > 1 else fixed[0]
-
-    walk(ds)
-    if not replaced:
-        return data, {}
-    ds.file_meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID
-    out = io.BytesIO()
-    ds.save_as(out, enforce_file_format=True)
-    return out.getvalue(), replaced
+def _archive(store: ObjectStore, loc: Location, size: int, limit: int, file_id: str):
+    listed = members(store, loc, size)
+    if len(listed) > ARCHIVE_MAX_MEMBERS or sum(m.size for m in listed) > 4 * limit:
+        raise IngestError(f"archive too large: {len(listed)} files, {sum(m.size for m in listed)} bytes unpacked")
+    if any(m.size > limit for m in listed):
+        raise IngestError(f"a file inside the archive is larger than the {limit} byte limit")
+    with ThreadPoolExecutor(max_workers=PARALLEL_READS) as pool:
+        results = list(pool.map(lambda m: _member(store, loc, size, m, file_id), listed))
+    entries = [e for e, _, _ in results if e]
+    if not entries:
+        raise IngestError("the archive contains no DICOM files")
+    return entries, [s for _, s, _ in results if s], [j for _, _, j in results if j], len(listed) - len(entries)
 
 
-def unpack(data: bytes, limit: int) -> list[tuple[str, bytes]] | None:
-    if data[:4] == b"PK\x03\x04":
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            infos = [i for i in z.infolist() if not i.is_dir()]
-            _check_archive(len(infos), sum(i.file_size for i in infos), limit)
-            return [(i.filename, z.read(i)) for i in infos]
+def _image(data: bytes, **who) -> dict:
     try:
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as t:
-            members = [m for m in t.getmembers() if m.isfile()]
-            _check_archive(len(members), sum(m.size for m in members), limit)
-            return [(m.name, t.extractfile(m).read()) for m in members]
-    except tarfile.ReadError:
-        return None
+        with Image.open(io.BytesIO(data)) as im:
+            fmt, size, mode = im.format, im.size, im.mode
+    except (UnidentifiedImageError, OSError) as e:
+        raise IngestError("a file is neither DICOM, a zip of DICOM, nor a PNG/JPEG image") from e
+    if fmt not in IMAGE_FORMATS:
+        raise IngestError(f"{fmt} images are not supported; send DICOM, PNG or JPEG")
+    return image_index(size[0], size[1], mode not in ("L", "I", "I;16", "1", "LA"), **who)
 
 
-def _check_archive(count: int, size: int, limit: int) -> None:
-    # an archive may expand far beyond its download size
-    if count > ARCHIVE_MAX_MEMBERS or size > 4 * limit:
-        raise IngestError(f"archive too large: {count} files, {size} bytes unpacked")
-
-
-def is_dicom(data: bytes) -> bool:
-    return len(data) > 132 and data[128:132] == b"DICM"
-
-
-async def _stream(url: str, allowed_hosts: set[str], limit: int):
-    host = urlparse(url).hostname or ""
-    if host not in allowed_hosts:
-        raise IngestError(f"downloads from {host!r} are not allowed; add it to ALLOWED_FILE_HOSTS")
-    size = 0
-    async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10), follow_redirects=False) as client:
-        async with client.stream("GET", url) as r:
-            if r.status_code != 200:
-                raise IngestError(f"{host} answered {r.status_code} for a file download")
-            async for chunk in r.aiter_bytes():
-                size += len(chunk)
-                if size > limit:
-                    raise IngestError(f"a file is larger than the {limit} byte limit")
-                yield chunk
-
-
-async def download(url: str, allowed_hosts: set[str], limit: int) -> bytes:
-    return b"".join([chunk async for chunk in _stream(url, allowed_hosts, limit)])
-
-
-# a slide is gigabytes: it goes straight to disk and is read tile by tile, never held in memory
-async def store_slide(url: str, allowed_hosts: set[str], limit: int, folder: str, study_id: str, file_id: str) -> dict:
-    target = Path(folder) / f"{hashlib.sha256(f'{study_id}/{file_id}'.encode()).hexdigest()[:32]}.tif"
-    part = target.with_suffix(".part")
-    target.parent.mkdir(parents=True, exist_ok=True)
+# returns the images found, the segmentations to turn into findings, any pipeline metadata, and how many files were skipped
+def index_file(store: ObjectStore, loc: Location, *, limit: int, study_id: str, file_id: str, modality: str,
+               patient: dict, number: int) -> tuple[list[dict], list[bytes], list[tuple[str, bytes]], int]:
     try:
-        with part.open("wb") as f:
-            async for chunk in _stream(url, allowed_hosts, limit):
-                f.write(chunk)
-        info = slide.Slide(str(part)).describe()
-    except slide.SlideError as e:
-        part.unlink(missing_ok=True)
+        size = store.size(loc)
+        if size > limit:
+            raise IngestError(f"{loc} is larger than the {limit} byte limit")
+        head = store.read(loc, 0, min(size, HEAD_BYTES))
+        if is_zip(head):
+            return _archive(store, loc, size, limit, file_id)
+        data = store.read(loc)
+        if is_dicom(data):
+            entry = index(data)
+            segs = [repaired_bytes(data)] if entry["modality"] == "SEG" else []
+        else:
+            entry = _image(data, study_id=study_id, file_id=file_id, modality=modality, patient=patient, number=number)
+            segs = []
+        entry.update(location={"bucket": loc.bucket, "key": loc.key}, file_id=file_id, name=loc.key.rsplit("/", 1)[-1])
+        return [entry], segs, [], 0
+    except (ZipError, DicomError) as e:
         raise IngestError(str(e)) from e
-    except BaseException:
-        part.unlink(missing_ok=True)
-        raise
-    part.replace(target)
-    slide.open_slide.cache_clear()
-    slide.tile.cache_clear()
-    slide.overview.cache_clear()
+    except ObjectStoreError as e:
+        raise IngestError(f"could not read {loc}: {e}") from e
+
+
+# a slide is read in place, tile by tile, straight from the object store
+def index_slide(store: ObjectStore, loc: Location, study_id: str, file_id: str) -> dict:
+    try:
+        info = slide.open_slide(str(loc)).describe()
+    except slide.SlideError as e:
+        raise IngestError(str(e)) from e
+    except ObjectStoreError as e:
+        raise IngestError(f"could not read {loc}: {e}") from e
     return {
         "study_uid": stable_uid("study", study_id), "series_uid": stable_uid("series", study_id, "SM"),
         "sop_uid": stable_uid("instance", study_id, file_id), "rows": info["height"], "columns": info["width"],
-        "modality": "SM", "repaired_uids": {}, "slide_path": str(target),
+        "modality": "SM", "repaired_uids": {}, "kind": "slide", "transfer_syntax": None, "frames": None, "metadata": None,
+        "location": {"bucket": loc.bucket, "key": loc.key}, "file_id": file_id, "name": loc.key.rsplit("/", 1)[-1],
     }
 
 
-def image_mime(data: bytes) -> str:
-    try:
-        with Image.open(io.BytesIO(data)) as im:
-            im.verify()
-            fmt = im.format
-    except (UnidentifiedImageError, OSError) as e:
-        raise IngestError("a file is neither DICOM nor a PNG/JPEG image") from e
-    if fmt not in IMAGE_MIME:
-        raise IngestError(f"{fmt} images are not supported yet; send DICOM, PNG or JPEG")
-    return IMAGE_MIME[fmt]
-
-
-async def store(orthanc: Orthanc, data: bytes, *, study_id: str, file_id: str, modality: str,
-                patient: dict, number: int) -> dict:
-    repaired: dict[str, str] = {}
-    if is_dicom(data):
-        data, repaired = repair_uids(data)
-        instance = await orthanc.store_dicom(data)
-    else:
-        tags = {
-            "PatientID": patient.get("id") or study_id,
-            "PatientName": patient.get("name") or "",
-            "Modality": modality,
-            "StudyInstanceUID": stable_uid("study", study_id),
-            "SeriesInstanceUID": stable_uid("series", study_id, modality),
-            "SOPInstanceUID": stable_uid("instance", study_id, file_id),
-            "SeriesNumber": "1",
-            "InstanceNumber": str(number),
-            "ConversionType": "WSD",
-            "SeriesDescription": f"{modality} images (converted from upload)",
-        }
-        instance = await orthanc.create_dicom(data, image_mime(data), tags)
-    t = await orthanc.tags(instance)
-    return {
-        "study_uid": t["StudyInstanceUID"],
-        "series_uid": t["SeriesInstanceUID"],
-        "sop_uid": t["SOPInstanceUID"],
-        "rows": int(t.get("Rows") or 0) or None,
-        "columns": int(t.get("Columns") or 0) or None,
-        "modality": t.get("Modality") or modality,
-        "repaired_uids": repaired,
-    }
+def pipeline_metadata(parts: list[tuple[str, bytes]]) -> dict | None:
+    for _, blob in parts:
+        try:
+            data = json.loads(blob)
+        except ValueError:
+            continue
+        if isinstance(data, dict) and isinstance(data.get("nodes"), list):
+            return data
+    return None

@@ -3,21 +3,31 @@ import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+from starlette.concurrency import run_in_threadpool
 
 from . import db, ingest, pipeline, seg, tokens
 from .deps import STUDY_ID_PATTERN, conn, require_api_key
 from .findings import normalize
-from .orthanc import OrthancError
+from .metrics import metrics
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)], tags=["platform (server to server)"])
 StudyId = Path(pattern=STUDY_ID_PATTERN)
 
 
+# a file in the platform's object store: a link to it (presigned or plain), or its bucket and key
 class FileRef(BaseModel):
     file_id: str = Field(min_length=1, max_length=128)
-    url: str = Field(min_length=8, max_length=4096)
+    url: str | None = Field(default=None, min_length=8, max_length=4096)
+    bucket: str | None = Field(default=None, min_length=3, max_length=63)
+    key: str | None = Field(default=None, min_length=1, max_length=1024)
     name: str | None = Field(default=None, max_length=512)
+
+    @model_validator(mode="after")
+    def where(self):
+        if not self.url and not (self.bucket and self.key):
+            raise ValueError("a file needs its url, or its bucket and key")
+        return self
 
 
 class Patient(BaseModel):
@@ -64,17 +74,6 @@ def _digest(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
 
 
-async def _keep(c, orthanc, study_id: str, body: FilesIn, file_id: str, name: str | None, data: bytes, number: int,
-                segmentations: list) -> dict:
-    info = await ingest.store(orthanc, data, study_id=study_id, file_id=file_id, modality=body.modality,
-                              patient=body.patient.model_dump(), number=number)
-    await db.add_file(c, study_id, {**info, "file_id": file_id, "name": name})
-    if info["modality"] == "SEG":
-        # read the stored version, whose image references match the stored images
-        segmentations.append(seg.lesions(ingest.repair_uids(data)[0]))
-    return info
-
-
 async def _store_segmentations(c, study_id: str, segmentations: list, metadata: dict | None, modality: str) -> dict:
     findings, specks, paired = [], 0, 0
     for lesions, n_specks, meta in segmentations:
@@ -105,38 +104,36 @@ async def _store_segmentations(c, study_id: str, segmentations: list, metadata: 
 
 
 @router.post("/studies/{study_id}/files",
-             summary="Store a study's files (DICOM, PNG, JPEG, zip/tar archives of DICOM, or SVS / pyramidal TIFF slides for SM)")
+             summary="Register a study's files from the object store (DICOM, zip of DICOM, PNG, JPEG, or SVS / pyramidal TIFF slides for SM)")
 async def add_files(body: FilesIn, request: Request, study_id: str = StudyId, c=Depends(conn)):
-    s, orthanc = request.app.state.settings, request.app.state.orthanc
+    s, store = request.app.state.settings, request.app.state.store
     await db.upsert_study(c, study_id, body.modality)
-    stored, segmentations, metadata = [], [], None
+    stored, segmentations, parts = [], [], []
     for number, f in enumerate(body.files, start=1):
         try:
+            loc = ingest.locate(store, f.url, f.bucket, f.key)
             if body.modality == "SM":
-                info = await ingest.store_slide(f.url, s.allowed_file_hosts, s.max_file_bytes, s.slide_dir, study_id, f.file_id)
-                await db.add_file(c, study_id, {**info, "file_id": f.file_id, "name": f.name})
-                stored.append({"file_id": f.file_id, "sop_instance_uid": info["sop_uid"], "modality": "SM",
-                               "rows": info["rows"], "columns": info["columns"], "repaired_uids": {}})
-                continue
-            data = await ingest.download(f.url, s.allowed_file_hosts, s.max_file_bytes)
-            parts = None if ingest.is_dicom(data) else ingest.unpack(data, s.max_file_bytes)
-            if parts is None:
-                info = await _keep(c, orthanc, study_id, body, f.file_id, f.name, data, number, segmentations)
-                stored.append({"file_id": f.file_id, "sop_instance_uid": info["sop_uid"], "modality": info["modality"],
-                               "rows": info["rows"], "columns": info["columns"], "repaired_uids": info["repaired_uids"]})
-                continue
-            dicoms = [(name, blob) for name, blob in parts if ingest.is_dicom(blob)]
-            metadata = metadata or pipeline.read_metadata(parts)
-            if not dicoms:
-                raise ingest.IngestError("the archive contains no DICOM files")
-            for name, blob in dicoms:
-                await _keep(c, orthanc, study_id, body, f"{f.file_id}/{name}", name, blob, number, segmentations)
-            stored.append({"file_id": f.file_id, "archive": True, "instances": len(dicoms),
-                           "skipped_non_dicom": len(parts) - len(dicoms)})
+                entries = [await run_in_threadpool(ingest.index_slide, store, loc, study_id, f.file_id)]
+                segs, skipped = [], 0
+            else:
+                entries, segs, found, skipped = await run_in_threadpool(
+                    lambda: ingest.index_file(store, loc, limit=s.max_file_bytes, study_id=study_id, file_id=f.file_id,
+                                              modality=body.modality, patient=body.patient.model_dump(), number=number))
+                parts += found
+            for entry in entries:
+                await db.add_file(c, study_id, {**entry, "name": f.name if len(entries) == 1 and f.name else entry["name"]})
+            segmentations += [seg.lesions(blob) for blob in segs]
+            metrics.count("omni_ingest_files_total", outcome="ok", modality=body.modality)
         except (ingest.IngestError, seg.SegError) as e:
+            metrics.count("omni_ingest_files_total", outcome="rejected", modality=body.modality)
             raise HTTPException(422, f"file {f.file_id}: {e}") from e
-        except OrthancError as e:
-            raise HTTPException(502, f"file {f.file_id}: {e}") from e
+        if len(entries) == 1:
+            e1 = entries[0]
+            stored.append({"file_id": f.file_id, "sop_instance_uid": e1["sop_uid"], "modality": e1["modality"] or body.modality,
+                           "rows": e1["rows"], "columns": e1["columns"], "repaired_uids": e1["repaired_uids"]})
+        else:
+            stored.append({"file_id": f.file_id, "archive": True, "instances": len(entries), "skipped_non_dicom": skipped})
+    metadata = ingest.pipeline_metadata(parts)
     segmentation = (await _store_segmentations(c, study_id, segmentations, metadata, body.modality)
                     if segmentations else None)
     await c.commit()
@@ -164,7 +161,8 @@ async def open_session(body: SessionIn, request: Request, c=Depends(conn)):
         raise HTTPException(404, "this study has no stored images yet")
     claims = {"s": body.platform_study_id, "u": body.user.id, "n": body.user.name or body.user.id, "uids": uids}
     token, expires = tokens.issue(s.token_secret, claims, s.token_ttl_seconds)
-    url = f"{s.public_url}/viewer/omni?StudyInstanceUIDs={','.join(uids)}&token={token}"
+    # after the "#" the token never reaches a server: not ours, not a proxy log, not a Referer header
+    url = f"{s.public_url}/viewer/omni?StudyInstanceUIDs={','.join(uids)}#token={token}"
     return {"viewer_url": url, "expires_at": expires}
 
 

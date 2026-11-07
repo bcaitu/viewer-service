@@ -1,0 +1,54 @@
+{
+ "model": {
+  "name": "test boxes copied from the US demo (not a real AI)",
+  "version": "test-1"
+ },
+ "result": {
+  "DetectionsDetails": [
+   {
+    "FileId": "malignant_train_000050_x_000050_4b590c12",
+    "Detections": [
+     {
+      "x1": 49.7,
+      "x2": 421.8,
+      "y1": 68.3,
+      "y2": 244.7,
+      "class_name": "mass"
+     }
+    ]
+   },
+   {
+    "FileId": "malignant_train_000136_x_000136_5fbf3cc7",
+    "Detections": [
+     {
+      "x1": 285.4,
+      "x2": 528.1,
+      "y1": 133.4,
+      "y2": 282.2,
+      "class_name": "mass"
+     },
+     {
+      "x1": 286.1,
+      "x2": 527.0,
+      "y1": 134.8,
+      "y2": 284.0,
+      "class_name": "mass"
+     }
+    ]
+   },
+   {
+    "FileId": "malignant_train_000143_x_000143_212fd46f",
+    "Detections": [
+     {
+      "x1": 219.6,
+      "x2": 307.1,
+      "y1": 125.6,
+      "y2": 194.3,
+      "class_id": 1,
+      "class_name": "mass"
+     }
+    ]
+   }
+  ]
+ }
+}

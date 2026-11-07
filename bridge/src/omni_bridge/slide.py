@@ -7,6 +7,9 @@ from functools import lru_cache
 
 from PIL import Image
 
+from .bytecache import ByteCache
+from .objstore import Location, ObjectStore
+
 SIZES = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 16: 8, 17: 8, 18: 8}
 INTS = {1: "B", 3: "H", 4: "I", 6: "b", 8: "h", 9: "i", 16: "Q", 17: "q", 18: "Q"}
 WIDTH, HEIGHT, COMPRESSION, PHOTOMETRIC, DESCRIPTION = 256, 257, 259, 262, 270
@@ -49,22 +52,71 @@ def is_tiff(head: bytes) -> bool:
     return head[:4] in (b"II*\0", b"MM\0*", b"II+\0", b"MM\0+")
 
 
-class Slide:
+BLOCK = 64 * 1024
+_shared: dict = {"store": None, "cache": None}
+
+
+def configure(store: ObjectStore, cache: ByteCache) -> None:
+    _shared.update(store=store, cache=cache)
+
+
+class FileSource:
     def __init__(self, path: str):
         self.fd = os.open(path, os.O_RDONLY)
+
+    def read(self, offset: int, length: int) -> bytes:
+        return os.pread(self.fd, length, offset)
+
+    def close(self) -> None:
+        os.close(self.fd)
+
+
+# a slide in the object store: the small reads of the TIFF tags go through cached 64 KB blocks, tiles are read by exact range
+class ObjectSource:
+    def __init__(self, loc: Location):
+        self.loc, self.store, self.cache = loc, _shared["store"], _shared["cache"]
+        if self.store is None:
+            raise SlideError("the bridge has no object store configured")
+        self.size = self.store.size(loc)
+
+    def _block(self, n: int) -> bytes:
+        start = n * BLOCK
+        return self.cache.get(f"{self.loc}#blk{n}", lambda: self.store.read(self.loc, start, min(self.size, start + BLOCK)))
+
+    def read(self, offset: int, length: int) -> bytes:
+        if length > BLOCK:
+            return self.store.read(self.loc, offset, min(self.size, offset + length))
+        first, last = offset // BLOCK, (offset + length - 1) // BLOCK
+        data = b"".join(self._block(n) for n in range(first, last + 1))
+        return data[offset - first * BLOCK: offset - first * BLOCK + length]
+
+    def close(self) -> None:
+        pass
+
+
+def _source(where: str):
+    if where.startswith("s3://"):
+        bucket, key = where[5:].split("/", 1)
+        return ObjectSource(Location(bucket, key))
+    return FileSource(where)
+
+
+class Slide:
+    def __init__(self, where: str):
+        self.src = _source(where)
         try:
             self._read()
         except (SlideError, struct.error, OSError, ValueError) as e:
-            os.close(self.fd)
-            self.fd = None
+            self.src.close()
+            self.src = None
             raise e if isinstance(e, SlideError) else SlideError("the slide file is damaged or not a supported TIFF") from e
 
     def __del__(self):
-        if getattr(self, "fd", None) is not None:
-            os.close(self.fd)
+        if getattr(self, "src", None) is not None:
+            self.src.close()
 
     def _read(self) -> None:
-        head = os.pread(self.fd, 16, 0)
+        head = self.src.read(0, 16)
         if not is_tiff(head):
             raise SlideError("the file is not a TIFF whole-slide image (SVS or pyramidal TIFF)")
         self.order = "<" if head[:2] == b"II" else ">"
@@ -90,8 +142,8 @@ class Slide:
 
     def _ifd(self, offset: int) -> tuple[dict, int]:
         count_fmt, count_size, entry = ("Q", 8, 20) if self.big else ("H", 2, 12)
-        count = self._unpack(count_fmt, os.pread(self.fd, count_size, offset))
-        raw = os.pread(self.fd, count * entry + (8 if self.big else 4), offset + count_size)
+        count = self._unpack(count_fmt, self.src.read(offset, count_size))
+        raw = self.src.read(offset + count_size, count * entry + (8 if self.big else 4))
         inline = 8 if self.big else 4
         tags = {}
         for i in range(count):
@@ -100,7 +152,7 @@ class Slide:
             n = self._unpack(self.word, raw, at + 4)
             size = SIZES.get(typ, 1) * n
             value_at = at + 4 + inline
-            data = raw[value_at:value_at + size] if size <= inline else os.pread(self.fd, size, self._unpack(self.word, raw, value_at))
+            data = raw[value_at:value_at + size] if size <= inline else self.src.read(self._unpack(self.word, raw, value_at), size)
             tags[tag] = self._value(typ, n, data)
         return tags, self._unpack(self.word, raw, count * entry)
 
@@ -155,7 +207,7 @@ class Slide:
         if not (0 <= col < lv.cols and 0 <= row < lv.rows):
             raise SlideError("no such tile")
         i = row * lv.cols + col
-        return lv, os.pread(self.fd, lv.counts[i], lv.offsets[i]) if lv.counts[i] else b""
+        return lv, self.src.read(lv.offsets[i], lv.counts[i]) if lv.counts[i] else b""
 
     def image(self, level: int, col: int, row: int) -> Image.Image:
         lv, data = self.raw_tile(level, col, row)
@@ -179,8 +231,15 @@ def open_slide(path: str) -> Slide:
     return Slide(path)
 
 
-@lru_cache(maxsize=4096)
 def tile(path: str, level: int, col: int, row: int) -> bytes:
+    cache = _shared["cache"]
+    if cache is None:
+        return _tile(path, level, col, row)
+    # tiles share the bridge's one size-capped cache, so a big slide cannot grow memory without bound
+    return cache.get(f"{path}@{level}/{col}/{row}", lambda: _tile(path, level, col, row))
+
+
+def _tile(path: str, level: int, col: int, row: int) -> bytes:
     s = open_slide(path)
     lv, data = s.raw_tile(level, col, row)
     # JPEG tiles go to the browser as they are; anything else is decoded here and sent as JPEG

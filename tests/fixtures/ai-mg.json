@@ -1,0 +1,38 @@
+{
+ "model": {
+  "name": "synthetic test boxes (not a real AI)",
+  "version": "1"
+ },
+ "result": {
+  "DetectionsDetails": [
+   {
+    "FileId": "202d1c29785f6327985ffda7100e2265",
+    "Detections": [
+     {
+      "x1": 2295,
+      "x2": 2615,
+      "y1": 1520,
+      "y2": 1840,
+      "class_id": 1,
+      "class_name": "mass",
+      "confidence": 0.81
+     }
+    ]
+   },
+   {
+    "FileId": "edb7f6e44809405ec40a9c2537da62e6",
+    "Detections": [
+     {
+      "x1": 197,
+      "x2": 517,
+      "y1": 1210,
+      "y2": 1530,
+      "class_id": 1,
+      "class_name": "mass",
+      "confidence": 0.64
+     }
+    ]
+   }
+  ]
+ }
+}

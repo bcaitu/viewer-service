@@ -9,3 +9,4 @@ data/
 dist/
 .env
 docs/report/figures/
+tests/browser/out/

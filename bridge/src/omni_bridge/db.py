@@ -72,6 +72,11 @@ alter table decision add constraint decision_decision_check
     check (decision in ('accept', 'reject', 'adjust', 'uncertain', 'added', 'removed', 'undecided'));
 alter table study_file add column if not exists slide_path text;
 alter table decision add column if not exists mask jsonb;
+alter table study_file add column if not exists kind text;
+alter table study_file add column if not exists location jsonb;
+alter table study_file add column if not exists frames jsonb;
+alter table study_file add column if not exists transfer_syntax text;
+alter table study_file add column if not exists metadata jsonb;
 alter table decision add column if not exists station text;
 create index if not exists decision_lookup on decision (platform_study_id, reviewer_id, finding_key, id desc);
 """
@@ -100,16 +105,31 @@ async def get_study(conn, study_id: str) -> dict | None:
     return await cur.fetchone()
 
 
+# one row per image: where its bytes are in the object store, where each frame sits in them, and its DICOM metadata
 async def add_file(conn, study_id: str, row: dict) -> None:
     await conn.execute(
         "insert into study_file (platform_file_id, platform_study_id, file_name, study_uid, series_uid, "
-        "sop_instance_uid, rows, columns, repaired_uids, slide_path) values (%(file_id)s, %(study)s, %(name)s, "
-        "%(study_uid)s, %(series_uid)s, %(sop_uid)s, %(rows)s, %(columns)s, %(repaired)s, %(slide_path)s) "
-        "on conflict (platform_file_id) do update set study_uid = excluded.study_uid, "
-        "series_uid = excluded.series_uid, sop_instance_uid = excluded.sop_instance_uid, rows = excluded.rows, "
-        "columns = excluded.columns, repaired_uids = excluded.repaired_uids, slide_path = excluded.slide_path",
-        {**row, "study": study_id, "repaired": Jsonb(row.get("repaired_uids") or {}), "slide_path": row.get("slide_path")},
+        "sop_instance_uid, rows, columns, repaired_uids, kind, location, frames, transfer_syntax, metadata) "
+        "values (%(file_id)s, %(study)s, %(name)s, %(study_uid)s, %(series_uid)s, %(sop_uid)s, %(rows)s, %(columns)s, "
+        "%(repaired)s, %(kind)s, %(location)s, %(frames)s, %(transfer_syntax)s, %(metadata)s) "
+        "on conflict (platform_file_id) do update set platform_study_id = excluded.platform_study_id, "
+        "file_name = excluded.file_name, study_uid = excluded.study_uid, series_uid = excluded.series_uid, "
+        "sop_instance_uid = excluded.sop_instance_uid, rows = excluded.rows, columns = excluded.columns, "
+        "repaired_uids = excluded.repaired_uids, kind = excluded.kind, location = excluded.location, "
+        "frames = excluded.frames, transfer_syntax = excluded.transfer_syntax, metadata = excluded.metadata",
+        {**row, "study": study_id, "repaired": Jsonb(row.get("repaired_uids") or {}), "location": Jsonb(row["location"]),
+         "frames": Jsonb(row["frames"]) if row.get("frames") is not None else None,
+         "metadata": Jsonb(row["metadata"]) if row.get("metadata") is not None else None},
     )
+
+
+async def images(conn, study_id: str, study_uid: str, series_uid: str | None = None, sop_uid: str | None = None) -> list[dict]:
+    cur = await conn.execute(
+        "select * from study_file where platform_study_id = %s and study_uid = %s and kind in ('dicom', 'image') "
+        "and (%s::text is null or series_uid = %s) and (%s::text is null or sop_instance_uid = %s)",
+        (study_id, study_uid, series_uid, series_uid, sop_uid, sop_uid),
+    )
+    return await cur.fetchall()
 
 
 async def files_by_id(conn, study_id: str) -> dict[str, dict]:

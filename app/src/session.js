@@ -4,14 +4,17 @@ let memory = null;
 
 const store = () => { try { return window.sessionStorage; } catch { return null; } };
 
+// the link carries the token after "#", which the browser never sends to a server; older links had it in the query
 export function captureToken() {
   const url = new URL(window.location.href);
-  const fromUrl = url.searchParams.get('token');
+  const fromHash = new URLSearchParams(url.hash.slice(1)).get('token');
+  const fromUrl = fromHash ?? url.searchParams.get('token');
   if (!fromUrl) return;
   memory = fromUrl;
   store()?.setItem(KEY, fromUrl);
   // a token left in the address bar would travel with any copied link
   url.searchParams.delete('token');
+  url.hash = '';
   window.history.replaceState(window.history.state, '', url.toString());
 }
 

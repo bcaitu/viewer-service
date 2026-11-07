@@ -53,8 +53,8 @@ export function preview(op, { range, mm, parts, slice }) {
     const painted = slicesOf(v);
     const filled = slicesOf(next).filter((k) => !painted.includes(k));
     text = filled.length
-      ? `Key slices you outlined: ${ranges(painted.map(slice))}. Filled in between: ${ranges(filled.map(slice).sort((a, b) => a - b))}. ${change}.`
-      : `Nothing to fill: outline the lesion on two slices with empty slices between them (outlined now: ${ranges(painted.map(slice))}).`;
+      ? `Key slices you outlined: ${ranges(painted.map(slice).sort((a, b) => a - b))}. Filled in between: ${ranges(filled.map(slice).sort((a, b) => a - b))}. ${change}.`
+      : `Nothing to fill: outline the lesion on two slices with empty slices between them (outlined now: ${ranges(painted.map(slice).sort((a, b) => a - b))}).`;
   }
   return { title: titles[op], text };
 }

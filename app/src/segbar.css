@@ -54,7 +54,7 @@
 .opgroup:hover { background: var(--surface-3); }
 .opgroup b { grid-column: 1 / -1; font-size: 12.5px; }
 .opgroup span { color: var(--muted); font-size: 11.5px; }
-.opgroup.split { border-top: 1px solid var(--line); }
+.opgroup.opsplit { border-top: 1px solid var(--line); }
 /* the outline being drawn with Draw or Cut */
 svg.segdraw, svg.axes { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; overflow: visible; }
 svg.segdraw polygon { fill: rgba(240, 198, 116, .18); stroke: #ffe4a3; stroke-width: 1.5; stroke-dasharray: 5 3; }

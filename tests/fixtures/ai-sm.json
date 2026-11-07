@@ -1,0 +1,42 @@
+{
+ "model": {
+  "name": "synthetic-test-boxes (not a model)",
+  "version": "0.0.0-test"
+ },
+ "labels": {
+  "0": "Tumour region"
+ },
+ "result": {
+  "DetectionsDetails": [
+   {
+    "FileId": "histo-001-slide-1",
+    "Detections": [
+     {
+      "x1": 120600,
+      "x2": 122400,
+      "y1": 18800,
+      "y2": 20450,
+      "class_id": 0,
+      "confidence": 0.91
+     },
+     {
+      "x1": 41000,
+      "x2": 44500,
+      "y1": 23000,
+      "y2": 26000,
+      "class_id": 0,
+      "confidence": 0.78
+     },
+     {
+      "x1": 72000,
+      "x2": 73300,
+      "y1": 24800,
+      "y2": 26000,
+      "class_id": 0,
+      "confidence": 0.55
+     }
+    ]
+   }
+  ]
+ }
+}
