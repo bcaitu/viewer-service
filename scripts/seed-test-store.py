@@ -1,6 +1,7 @@
 """Put test studies into an object store the way the platform does, then register them with a bridge (API 1 and API 2).
 
 uv run --project bridge python scripts/seed-test-store.py http://127.0.0.1:8122   (settings from the bridge's env)
+SEED_BY_KEY=1 sends bucket and key instead of a link, for a bridge that reaches the store under another name.
 """
 import json
 import os
@@ -40,7 +41,8 @@ def main(bridge: str) -> None:
             for file_id, path, name in files:
                 loc = Location(BUCKET, f"{folder}/{name}")
                 store.write(loc, path.read_bytes())
-                refs.append({"file_id": file_id, "url": store.presign(loc), "name": name})
+                where = {"bucket": loc.bucket, "key": loc.key} if os.environ.get("SEED_BY_KEY") else {"url": store.presign(loc)}
+                refs.append({"file_id": file_id, "name": name, **where})
             r = http.post(f"{bridge}/api/v1/studies/{study}/files", json={"modality": modality, "files": refs})
             print(study, "API 1", r.status_code, json.dumps(r.json().get("segmentation") or r.json().get("detail"))[:200])
             if ai:
