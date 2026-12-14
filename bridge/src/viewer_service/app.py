@@ -45,7 +45,7 @@ async def lifespan(app: FastAPI):
     app.state.store.close()
 
 
-app = FastAPI(title="Viewer service", version="0.6.1", lifespan=lifespan)
+app = FastAPI(title="Viewer service", version="1.0.0", lifespan=lifespan)
 app.include_router(platform.router)
 app.include_router(viewer.router, include_in_schema=False)
 app.include_router(slides.router, include_in_schema=False)

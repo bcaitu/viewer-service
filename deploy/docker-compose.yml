@@ -19,7 +19,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: viewer-service:0.6.1
+    image: viewer-service:1.0.0
     env_file: .env
     environment:
       DATABASE_URL: postgresql://omni:${POSTGRES_PASSWORD}@db:5432/omni
