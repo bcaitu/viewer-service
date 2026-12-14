@@ -1,5 +1,5 @@
 {
-  "name": "omni-viewer-browser-checks",
+  "name": "viewer-service-browser-checks",
   "private": true,
   "description": "Browser checks of the viewer against a running bridge: run.sh opens sessions through API 3 and drives Chromium",
   "devDependencies": {

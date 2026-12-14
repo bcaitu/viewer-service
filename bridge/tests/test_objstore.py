@@ -3,7 +3,7 @@ import os
 import httpx
 import pytest
 
-from omni_bridge.objstore import Location, ObjectMissing, ObjectStore
+from viewer_service.storage.objstore import Location, ObjectMissing, ObjectStore
 
 LOCAL = os.environ.get("TEST_OBJECT_STORE_URL", "http://127.0.0.1:9100")
 

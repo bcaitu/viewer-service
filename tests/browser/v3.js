@@ -1,4 +1,3 @@
-// usage: node check_v3.js <viewer_url> <reload_url> <out_prefix> -> radiologist round 2 on CT
 const { chromium } = require('playwright');
 const [url, reloadUrl, out] = process.argv.slice(2);
 const local = (u) => u.replace(/^https?:\/\/[^/]+/, process.env.BASE || 'http://127.0.0.1:8122');
@@ -12,10 +11,9 @@ const H = parseInt(process.env.H || '900', 10);
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(`${m.type()}: ${m.text().slice(0, 200)}`));
   page.on('dialog', (d) => { console.log('  dialog:', d.message().slice(0, 80)); d.accept(); });
-  const mod = (name) => `new URL('./src/${name}.js', location.href)`;
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const counts = () => ev(async () => {
-    const { readLabelmap } = await import(new URL('./src/labelmap.js', location.href));
+    const { readLabelmap } = await import(new URL('./src/segmentation/labelmap.js', location.href));
     const d = readLabelmap(); const c = {};
     for (let i = 0; i < d.length; i++) if (d[i]) c[d[i]] = (c[d[i]] ?? 0) + 1;
     return JSON.stringify(c);
@@ -26,7 +24,7 @@ const H = parseInt(process.env.H || '900', 10);
     return `${b.querySelector('.sbname').textContent} | tool=${b.querySelector('.sbtool.on')?.dataset.tool ?? 'none'} | ${b.querySelector('.sbstatus').textContent} | done="${b.querySelector('.sbdone').textContent.trim()}"`;
   });
   const cam = () => ev(async () => {
-    const { state } = await import(new URL('./src/engine.js', location.href));
+    const { state } = await import(new URL('./src/core/engine.js', location.href));
     const vp = state.engine.getViewport('AXIAL');
     return { scale: +vp.getCamera().parallelScale.toFixed(1), slice: vp.getSliceIndex(), head: document.querySelector('#vp-AXIAL .vpos').textContent, br: document.querySelector('#vp-AXIAL .corner.br').innerText.replace(/\n/g, ' | ') };
   });
@@ -83,10 +81,10 @@ const H = parseInt(process.env.H || '900', 10);
 
   await page.keyboard.press('b');
   const f = await ev(async () => {
-    const { state } = await import(new URL('./src/engine.js', location.href));
-    const { lesionVoxels } = await import(new URL('./src/maskedit.js', location.href));
-    const { centreOf } = await import(new URL('./src/measure.js', location.href));
-    const { api } = await import(new URL('./src/session.js', location.href));
+    const { state } = await import(new URL('./src/core/engine.js', location.href));
+    const { lesionVoxels } = await import(new URL('./src/segmentation/maskedit.js', location.href));
+    const { centreOf } = await import(new URL('./src/segmentation/measure.js', location.href));
+    const { api } = await import(new URL('./src/core/session.js', location.href));
     const it = (await api('/findings'))[0];
     const c = centreOf(lesionVoxels(it));
     const vp = state.engine.getViewport('AXIAL');

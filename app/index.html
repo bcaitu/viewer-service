@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Omni Viewer</title>
-<link rel="stylesheet" href="./src/app.css">
-<link rel="stylesheet" href="./src/panel.css">
-<link rel="stylesheet" href="./src/side.css">
-<link rel="stylesheet" href="./src/segbar.css">
+<link rel="stylesheet" href="./src/styles/app.css">
+<link rel="stylesheet" href="./src/styles/panel.css">
+<link rel="stylesheet" href="./src/styles/side.css">
+<link rel="stylesheet" href="./src/styles/segbar.css">
 </head>
-<body>
+<body class="no-panel">
 <div id="app">
   <header id="toolbar">
     <button class="tb on" data-action="side" data-icon="sidebar" data-tip="Study and files" data-key="S" aria-pressed="true"></button>
@@ -27,6 +27,9 @@
       <span class="tsep"></span>
       <button class="tb" data-tool="Length" data-icon="length" data-tip="Measure length" data-key="L"></button>
       <button class="tb" data-tool="Angle" data-skip="slide" data-icon="angle" data-tip="Measure angle" data-key="G"></button>
+      <button class="tb" data-action="measure-undo" data-skip="slide" data-icon="undo" data-tip="Undo measurement" data-key="Ctrl+Z" disabled></button>
+      <button class="tb" data-action="measure-redo" data-skip="slide" data-icon="redo" data-tip="Redo measurement" data-key="Ctrl+Y" disabled></button>
+      <button class="tb" data-action="measure-delete" data-skip="slide" data-icon="trash" data-tip="Delete the measurement you clicked" data-key="Delete"></button>
     </div>
 
     <div class="tgroup" role="toolbar" aria-label="View">
@@ -47,13 +50,13 @@
       <button class="tb on" data-action="ai" data-icon="ai" data-tip="AI marks on / off" data-key="H" aria-pressed="true"></button>
       <button class="tb on" data-action="text" data-icon="text" data-tip="Text on images on / off" data-key="T" aria-pressed="true"></button>
       <button class="tb" data-action="3d" data-only="volume" data-icon="cube" data-tip="3D view" data-key="Shift+3" aria-pressed="false"></button>
-      <label class="wsel" data-only="volume" data-tip="Window (contrast) presets" data-key="1–6"><span class="wlab">Window</span><select id="preset" aria-label="Window preset"></select></label>
+      <div class="wsel" data-only="volume" data-tip="Window (contrast) presets" data-key="1–6"><span class="wlab">Window</span><select id="preset" aria-label="Window preset" hidden></select></div>
     </div>
 
     <div class="spacer"></div>
     <span class="chip ruo">Research use only</span>
     <button class="tb tip-end" data-action="scanonly" data-icon="scan" data-tip="Scan only: hide panels and AI marks" data-key="Shift+S" aria-pressed="false"></button>
-    <button class="tb on tip-end" data-action="panel" data-icon="panelright" data-tip="AI findings panel" data-key="D" aria-pressed="true"></button>
+    <button class="tb tip-end" data-action="panel" data-icon="panelright" data-tip="AI findings panel" data-key="D" aria-pressed="false"></button>
     <button class="tb tip-end" data-action="fullscreen" data-icon="fullscreen" data-tip="Full screen" data-key="F11"></button>
     <button class="tb tip-end" data-action="help" data-icon="help" data-tip="Mouse and keyboard" data-key="?"></button>
   </header>
@@ -131,6 +134,8 @@
         <dt><kbd>←</kbd> <kbd>→</kbd> or <kbd>N</kbd></dt><dd>previous / next AI finding</dd>
         <dt><kbd>Space</kbd></dt><dd>enlarge / restore the pane</dd>
         <dt><kbd>Esc</kbd></dt><dd>close menus, then put the tool down (plain mouse)</dd>
+        <dt><kbd>Ctrl</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Y</kbd></dt><dd>undo / redo a measurement (in the segment editor: the painting)</dd>
+        <dt><kbd>Delete</kbd></dt><dd>delete the measurement you clicked</dd>
         <dt>Click a tool again</dt><dd>puts it down: back to the plain mouse</dd>
         <dt><kbd>A</kbd> <kbd>C</kbd> <kbd>R</kbd> <kbd>U</kbd></dt><dd>accept, correct, reject, uncertain — then on to the next finding</dd>
         <dt><kbd>W</kbd> <kbd>P</kbd> <kbd>Z</kbd> <kbd>M</kbd> <kbd>X</kbd></dt><dd>contrast, move, zoom, magnifier, crosshair</dd>

@@ -1,5 +1,4 @@
 #!/bin/bash
-# usage: tests/browser/run.sh [bridge url]   (BRIDGE_API_KEY from the environment; studies from scripts/seed-test-store.py)
 set -euo pipefail
 cd "$(dirname "$0")"
 BRIDGE=${1:-http://127.0.0.1:8122}

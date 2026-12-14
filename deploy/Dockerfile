@@ -10,4 +10,4 @@ COPY app /app/viewer
 USER omni
 ENV VIEWER_DIST=/app/viewer
 EXPOSE 8080
-CMD ["uvicorn", "omni_bridge.app:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--no-access-log"]
+CMD ["uvicorn", "viewer_service.app:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--no-access-log"]

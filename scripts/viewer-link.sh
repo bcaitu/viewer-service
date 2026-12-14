@@ -1,5 +1,4 @@
 #!/bin/bash
-# usage: scripts/viewer-link.sh <study id> [env file]  -> a fresh 8-hour viewer link through API 3
 set -euo pipefail
 ENV=${2:-$(dirname "$0")/../deploy/.env}
 KEY=$(grep ^BRIDGE_API_KEY "$ENV" | cut -d= -f2-)

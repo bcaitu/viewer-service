@@ -1,4 +1,4 @@
-name: omni-viewer
+name: viewer-service
 
 services:
   db:
@@ -19,7 +19,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: omni-viewer-bridge:0.3.0
+    image: viewer-service:0.6.1
     env_file: .env
     environment:
       DATABASE_URL: postgresql://omni:${POSTGRES_PASSWORD}@db:5432/omni

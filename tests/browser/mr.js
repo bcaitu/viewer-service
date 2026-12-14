@@ -1,4 +1,3 @@
-// usage: node mr.js <viewer_url> <reload_url> <out_prefix>  -> MRI segment editor: brush, autosave, Done, a new lesion drawn on two slices and filled between, reload
 const { chromium } = require('playwright');
 const [url, reloadUrl, out] = process.argv.slice(2);
 const local = (u) => u.replace(/^https?:\/\/[^/]+/, process.env.BASE || 'http://127.0.0.1:8122');
@@ -10,7 +9,7 @@ const local = (u) => u.replace(/^https?:\/\/[^/]+/, process.env.BASE || 'http://
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(`${m.type()}: ${m.text().slice(0, 200)}`));
   const counts = () => page.evaluate(async () => {
-    const { readLabelmap } = await import(new URL('./src/labelmap.js', location.href));
+    const { readLabelmap } = await import(new URL('./src/segmentation/labelmap.js', location.href));
     const d = readLabelmap(); const c = {};
     for (let i = 0; i < d.length; i++) if (d[i]) c[d[i]] = (c[d[i]] ?? 0) + 1;
     return JSON.stringify(c);
@@ -20,7 +19,7 @@ const local = (u) => u.replace(/^https?:\/\/[^/]+/, process.env.BASE || 'http://
     return !b || b.hidden ? 'closed' : `${b.querySelector('.sbname').textContent} | tool=${b.querySelector('.sbtool.on')?.dataset.tool ?? 'none'} | ${b.querySelector('.sbstatus').textContent}`;
   });
   const centre = () => page.evaluate(async () => {
-    const { state } = await import(new URL('./src/engine.js', location.href));
+    const { state } = await import(new URL('./src/core/engine.js', location.href));
     const vp = state.engine.getViewport('AXIAL');
     const r = vp.getCanvas().getBoundingClientRect();
     const [x, y] = vp.worldToCanvas(vp.getCamera().focalPoint);

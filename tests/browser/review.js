@@ -1,4 +1,3 @@
-// usage: node check_review.js <viewer_url> <reload_url> <out_prefix>  -> unified decision flow on mammography
 const { chromium } = require('playwright');
 const [url, reloadUrl, out] = process.argv.slice(2);
 const local = (u) => u.replace(/^https?:\/\/[^/]+/, process.env.BASE || 'http://127.0.0.1:8122');

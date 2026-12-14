@@ -1,6 +1,6 @@
 [project]
-name = "omni-bridge"
-version = "0.1.0"
+name = "viewer-service"
+version = "0.6.1"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi==0.118.0",
@@ -17,7 +17,7 @@ requires = ["hatchling==1.27.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/omni_bridge"]
+packages = ["src/viewer_service"]
 
 [dependency-groups]
 dev = [

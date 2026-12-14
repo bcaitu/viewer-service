@@ -1,18 +1,15 @@
 import io
 
 import numpy as np
-import pydicom
 import pytest
 from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.encaps import encapsulate
 from pydicom.uid import ExplicitVRLittleEndian, JPEGBaseline8Bit, generate_uid
 
-from omni_bridge.objstore import Location
+from viewer_service.storage.objstore import Location
 
 
 class FakeStore:
-    """An object store held in memory: the same size/read calls the bridge makes, counted."""
-
     def __init__(self, objects: dict[str, bytes]):
         self.objects = objects
         self.reads = 0

@@ -8,15 +8,15 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => window.__viewerReady, null, { timeout: 180000 });
   await page.waitForTimeout(2000);
   const added = () => page.evaluate(async () => {
-    const { readLabelmap, EDIT } = await import(new URL('./src/labelmap.js', location.href));
-    const { vol } = await import(new URL('./src/volume.js', location.href));
+    const { readLabelmap, EDIT } = await import(new URL('./src/segmentation/labelmap.js', location.href));
+    const { vol } = await import(new URL('./src/images/volume.js', location.href));
     const d = readLabelmap(); const scan = vol.volume.voxelManager; let n = 0; let lo = Infinity; let hi = -Infinity;
     for (let i = 0; i < d.length; i++) if (d[i] === EDIT) { n++; const v = scan.getAtIndex(i); lo = Math.min(lo, v); hi = Math.max(hi, v); }
     return { n, lo, hi };
   });
   const p = await page.evaluate(async () => {
-    const { state } = await import(new URL('./src/engine.js', location.href));
-    const { api } = await import(new URL('./src/session.js', location.href));
+    const { state } = await import(new URL('./src/core/engine.js', location.href));
+    const { api } = await import(new URL('./src/core/session.js', location.href));
     const it = (await api('/findings'))[0]; const vp = state.engine.getViewport('AXIAL');
     const [x, y] = vp.worldToCanvas(it.geometry.focus_lps); const r = vp.getCanvas().getBoundingClientRect();
     return [r.left + x, r.top + y];
@@ -28,6 +28,7 @@ const { chromium } = require('playwright');
   await stroke();
   const free = await added();
   await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+  await page.locator('#segbar .sdmore summary').click();
   await page.locator('#segbar [data-r="0"]').fill('-50'); await page.locator('#segbar [data-r="1"]').fill('100');
   await page.locator('#segbar [data-opt=range]').check();
   await page.locator('#segbar [data-r="1"]').dispatchEvent('change');

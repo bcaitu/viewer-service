@@ -1,22 +1,28 @@
-import { UserError, cs, csTools, dicomLoader, say, setPressed, state } from './engine.js';
-import { api, authHeader, captureToken, token } from './session.js';
-import { loadStudy } from './dicomweb.js';
-import { flatPresets, openFlat, paneList, resetFlat } from './flat.js';
+import { UserError, cs, csTools, dicomLoader, say, setPressed, state } from './core/engine.js';
+import { api, authHeader, captureToken, token, watchExpiry } from './core/session.js';
+import { loadStudy } from './core/dicomweb.js';
+import { flatPresets, openFlat, paneList, resetFlat } from './images/flat.js';
 import {
   MPR, SCANNER_WINDOW, VOLUME_PRESETS, applyWindow, openVolume, resetVolume, setScanVisible, setSegOpacity, setSegVisible, vol, windowPresets,
-} from './volume.js';
-import { repaint3d, setLook, setTissue, show3d } from './render3d.js';
-import { LOOK_FOR_WINDOW, looksFor } from './looks.js';
-import { setPresets, toggle3dLayout } from './layout.js';
-import { addSlabControls } from './slab.js';
-import { answer, cancelAdding, startPanel, step } from './panel.js';
-import { startSlideStudy, startStudy } from './study.js';
-import { openSlides, slidePresets } from './slide.js';
-import { layers, registerLayer, setLayer, toggleLayer } from './layers.js';
-import { wireSidebars } from './sidebars.js';
-import { decorate } from './icons.js';
-import { wireInput } from './input.js';
-import { segKey, segWheel } from './segbar.js';
+} from './images/volume.js';
+import { repaint3d, setLook, setTissue, show3d } from './images/render3d.js';
+import { LOOK_FOR_WINDOW, looksFor } from './images/looks.js';
+import { setPresets, toggle3dLayout } from './screen/layout.js';
+import { addSlabControls } from './images/slab.js';
+import { answer, cancelAdding, startPanel, step } from './findings/panel.js';
+import { startSlideStudy, startStudy } from './study/study.js';
+import { openSlides, setHeatOpacity, slidePresets } from './slide/slide.js';
+import { HEAT_OPACITY } from './slide/slidemarks.js';
+import { layers, registerLayer, setLayer, toggleLayer } from './screen/layers.js';
+import { wireSidebars } from './screen/sidebars.js';
+import { decorate } from './core/icons.js';
+import { wireInput } from './screen/input.js';
+import { wireWindows } from './screen/windows.js';
+import { wireMenubar } from './screen/menubar.js';
+import { startLanguage } from './core/i18n.js';
+import { wireDecideBar } from './findings/decidebar.js';
+import { verdictBadges } from './findings/verdicts.js';
+import { segKey, segWheel } from './segmentation/segbar.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -26,12 +32,10 @@ async function apply3d(def) {
   const on = def.areas.flat().includes('VR3D');
   vol.with3d = on;
   setPressed($('button[data-action="3d"]'), on);
-  // a remembered 3D layout can arrive before the scan exists; it is drawn once the scan is open
   if (!vol.volume) { pending3d = def; return; }
   if (on) await show3d().catch((e) => console.error('3D failed', e));
 }
 
-// the 3D view's own controls: which tissue it shows, and how see-through the body is; neither touches the slices' contrast
 function threeDControls() {
   const head = document.querySelector('#vp-VR3D .vhead');
   head.querySelector('.vmax').insertAdjacentHTML('beforebegin', `<select class="look" aria-label="3D look" title="What the 3D view shows"></select>
@@ -56,7 +60,6 @@ function threeDControls() {
   });
 }
 
-// histopathology slides need no DICOM engine: the slide view draws its own tiles and finding boxes
 async function bootSlides(context, items) {
   state.modality = 'SM';
   $('#modality').textContent = 'Pathology';
@@ -69,7 +72,9 @@ async function bootSlides(context, items) {
     if (e.detail.name === 'marks') setPressed($('button[data-action="ai"]'), e.detail.on);
   });
   startPanel(context, items, false, surface);
-  startSlideStudy(slides, context.ai?.model);
+  wireMenubar();
+  wireDecideBar();
+  startSlideStudy(slides, context.ai?.model, items.some((i) => i.kind === 'heatmap') && { set: setHeatOpacity, start: HEAT_OPACITY });
   wireInput({
     volume: false, planes: [], fit: () => surface.fit(), zoom: surface.zoom, step,
     marks: () => toggleLayer('marks'),
@@ -86,7 +91,9 @@ async function bootSlides(context, items) {
 
 async function boot() {
   decorate();
+  startLanguage();
   captureToken();
+  watchExpiry(() => say('This viewer link has expired. Open the study again from OmniMammo.', true));
   if (!token()) throw new UserError('This page opens from OmniMammo. Please open the study there again.');
   say('Loading the study…');
   const [context, items] = await Promise.all([api('/context'), api('/findings')]);
@@ -100,16 +107,16 @@ async function boot() {
   const volume = ['CT', 'MR'].includes(state.modality);
   document.body.classList.toggle('volume', volume);
   if (volume) {
-    await openVolume(series, () => setPresets(VOLUME_PRESETS, { mode: 'volume', apply: apply3d }));
+    const segUid = items.find((i) => i.geometry?.seg_series_uid)?.geometry.seg_series_uid;
+    await openVolume(series, () => setPresets(VOLUME_PRESETS, { mode: 'volume', apply: apply3d }), segUid);
     if (pending3d) apply3d(pending3d);
     windowPresets().forEach((n, k) => $('#preset').add(new Option(k ? `${n}  (${k})` : n, n)));
     $('#preset').addEventListener('change', () => { if ($('#preset').value !== 'Custom') applyWindow($('#preset').value); });
-    // a window dragged by hand is shown as Custom, so the menu never names a window that is not on screen
+    wireWindows();
     document.addEventListener('omni-window', (e) => {
       if (e.detail.name === 'Custom' && !$('#preset option[value="Custom"]')) $('#preset').add(new Option('Custom', 'Custom'));
       $('#preset').value = e.detail.name;
     });
-    // lymph nodes are read in the mediastinal window
     await applyWindow(state.modality === 'CT' ? 'Mediastinum' : SCANNER_WINDOW);
     registerLayer('scan', (on) => { setScanVisible(on); repaint3d(); });
     registerLayer('seg', (on) => { setSegVisible(on); repaint3d(); });
@@ -125,6 +132,9 @@ async function boot() {
     if (e.detail.name === aiLayer) setPressed($('button[data-action="ai"]'), e.detail.on);
   });
   startPanel(context, items, volume);
+  if (!volume) verdictBadges(context.ai?.classification ?? [], paneList());
+  wireMenubar();
+  wireDecideBar();
   startStudy({ series, volume, scanUid: vol.scanUid, segUid: vol.segUid, panes: volume ? [] : paneList(), aiName: context.ai?.model, segOpacity: setSegOpacity });
   if (volume && !vol.segLoaded) setLayer('seg', false);
   wireInput({
@@ -133,7 +143,6 @@ async function boot() {
     fit: (ids) => (volume ? resetVolume() : resetFlat(ids)),
     step,
     marks: () => toggleLayer(aiLayer),
-    // scan only hides the AI marks too, and brings back whatever the doctor had before
     scanOnly: (on) => {
       if (on) { aiBefore = layers[aiLayer]; setLayer(aiLayer, false); } else setLayer(aiLayer, aiBefore);
     },
@@ -144,8 +153,6 @@ async function boot() {
   });
   say('');
   requestAnimationFrame(() => requestAnimationFrame(() => state.fit?.()));
-  // CT and MRI open on the first finding, so every plane starts through it rather than through the middle of the scan
-  if (volume && items.length) step(1);
   window.__viewerReady = true;
 }
 

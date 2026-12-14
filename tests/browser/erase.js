@@ -1,4 +1,3 @@
-// usage: node check_erase.js <viewer_url> <out_prefix>  -> eraser on the selected lesion (data + screen), on another lesion (switches), in coronal, sphere and range brushes
 const { chromium } = require('playwright');
 const [url, out] = process.argv.slice(2);
 (async () => {
@@ -10,18 +9,17 @@ const [url, out] = process.argv.slice(2);
   await page.goto(url.replace(/^https?:\/\/[^/]+/, process.env.BASE || 'http://127.0.0.1:8122'));
   await page.waitForFunction(() => window.__viewerReady, null, { timeout: 180000 });
   await page.waitForTimeout(2500);
-  const m = (s) => new URL(`./src/${s}.js`, location.href).href;
   const counts = () => page.evaluate(async () => {
-    const { readLabelmap } = await import(new URL('./src/labelmap.js', location.href));
+    const { readLabelmap } = await import(new URL('./src/segmentation/labelmap.js', location.href));
     const d = readLabelmap(); const c = {};
     for (let i = 0; i < d.length; i++) if (d[i]) c[d[i]] = (c[d[i]] ?? 0) + 1;
     return JSON.stringify(c);
   });
   const bar = () => page.evaluate(() => `${document.querySelector('#segbar .sbname').textContent} | ${document.querySelector('#segbar .sbtool.on')?.dataset.tool} | ${document.querySelector('#segbar .sbstatus').textContent}`);
   const at = (n, pane = 'AXIAL', move = false) => page.evaluate(async ([n, pane, move]) => {
-    const { state } = await import(new URL('./src/engine.js', location.href));
-    const { api } = await import(new URL('./src/session.js', location.href));
-    const { jumpTo } = await import(new URL('./src/volume.js', location.href));
+    const { state } = await import(new URL('./src/core/engine.js', location.href));
+    const { api } = await import(new URL('./src/core/session.js', location.href));
+    const { jumpTo } = await import(new URL('./src/images/volume.js', location.href));
     const it = (await api('/findings'))[n];
     if (move) { jumpTo(it.geometry.focus_lps); await new Promise((r) => setTimeout(r, 600)); }
     const vp = state.engine.getViewport(pane);
@@ -62,6 +60,7 @@ const [url, out] = process.argv.slice(2);
   await page.mouse.move(f2[0] + 30, f2[1] + 30); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(800);
   console.log('sphere dab', s0, '->', await counts());
   await page.locator('#segbar [data-opt=sphere]').uncheck();
+  await page.locator('#segbar .sdmore summary').click();
   await page.locator('#segbar [data-r="0"]').fill('150'); await page.locator('#segbar [data-r="1"]').fill('3000');
   console.log('after uncheck sphere + fill', await counts(), '|', await bar());
   await page.locator('#segbar [data-opt=range]').check();
@@ -69,14 +68,14 @@ const [url, out] = process.argv.slice(2);
   await page.locator('#segbar [data-r="1"]').press('Tab');
   console.log('after tab', await counts(), '|', await bar());
   const r0 = await counts();
-  const seg = () => page.evaluate(async () => { const { segmentation } = await import(new URL('./src/engine.js', location.href)); const s = segmentation.state.getSegmentation('SEG'); return `active=${segmentation.segmentIndex.getActiveSegmentIndex('SEG')} locked=${segmentation.segmentLocking.getLockedSegmentIndices('SEG')}`; });
+  const seg = () => page.evaluate(async () => { const { segmentation } = await import(new URL('./src/core/engine.js', location.href)); const s = segmentation.state.getSegmentation('SEG'); return `active=${segmentation.segmentIndex.getActiveSegmentIndex('SEG')} locked=${segmentation.segmentLocking.getLockedSegmentIndices('SEG')}`; });
   console.log('seg state', await seg());
   await page.mouse.move(f2[0] + 30, f2[1] - 30); await page.mouse.down(); await page.mouse.move(f2[0] + 70, f2[1] - 30, { steps: 10 });
   console.log('mid stroke', await counts());
   await page.mouse.up(); await page.waitForTimeout(60);
   console.log('just up', await counts());
   await page.waitForTimeout(700);
-  const strat = await page.evaluate(async () => { const { state } = await import(new URL('./src/engine.js', location.href)); return state.toolGroup.getToolInstance('OmniBrush').configuration; });
+  const strat = await page.evaluate(async () => { const { state } = await import(new URL('./src/core/engine.js', location.href)); return state.toolGroup.getToolInstance('OmniBrush').configuration; });
   console.log('range stroke', r0, '->', await counts(), '| strategy', strat.activeStrategy, JSON.stringify(strat.threshold?.range));
   await page.waitForTimeout(1500);
   console.log('final', await bar());

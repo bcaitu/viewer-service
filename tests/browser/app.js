@@ -1,4 +1,3 @@
-// usage: node check_app.js <viewer_url> <out_prefix> [card_to_click]  -> our own viewer on :8121
 const { chromium } = require('playwright');
 const [url, out, click = '1'] = process.argv.slice(2);
 (async () => {

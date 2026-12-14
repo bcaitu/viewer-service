@@ -1,4 +1,3 @@
-build/
 node_modules
 __pycache__/
 .venv/
@@ -8,5 +7,9 @@ __pycache__/
 data/
 dist/
 .env
-docs/report/figures/
 tests/browser/out/
+deploy/demo/demo.env
+.pytest_cache/
+.ruff_cache/
+deploy/.env
+docs/

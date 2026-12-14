@@ -1,0 +1,502 @@
+{
+ "mg": {
+  "summary": "Mammography: 4 DICOM views + AI boxes and left/right classification",
+  "value": {
+   "modality": "MG",
+   "scan": [
+    {
+     "file_id": "1de86587-2615-4afc-891c-29595e2ac758",
+     "key": "2026/12/10/c6625b8e-094f-4bfa-a8ea-2df0e1274f4c/1.2.840.86.755.8.5673.0.14034.1.1.20261102125217702",
+     "name": "1.2.840.86.755.8.5673.0.14034.1.1.20261102125217702"
+    },
+    {
+     "file_id": "5e3a7f92-65bd-4d2b-890b-f6196acb9f4c",
+     "key": "2026/12/10/a64fed26-b77a-44b8-a00e-ecc6460d5322/1.2.840.86.755.8.5673.0.14034.1.1.20261102125217701",
+     "name": "1.2.840.86.755.8.5673.0.14034.1.1.20261102125217701"
+    },
+    {
+     "file_id": "b4cf697f-8d4c-4661-808f-a719c07d8649",
+     "key": "2026/12/10/34328744-d74c-44e7-ae21-ec8170a74b3f/1.2.840.86.755.8.5673.0.14034.1.1.20261102125217700",
+     "name": "1.2.840.86.755.8.5673.0.14034.1.1.20261102125217700"
+    },
+    {
+     "file_id": "da662e67-8aaa-438e-9ee8-d325b65d33b5",
+     "key": "2026/12/10/e64613bd-0620-4603-b5e5-53646a22a78e/1.2.840.86.755.8.5673.0.14034.1.1.20261102125217703",
+     "name": "1.2.840.86.755.8.5673.0.14034.1.1.20261102125217703"
+    }
+   ],
+   "ai": {
+    "result": {
+     "files": [],
+     "model": {
+      "name": "mg-yolo-detection+densenet-two-view",
+      "version": "1.0.0",
+      "weights": {
+       "detection.pt": "aa1e322527837a5a5d8dcd6d52fd89a11d096c488e4e1393ff53af29319d5898",
+       "classification.pt": "bb847997bcc9df8f5327af3714ef13af1e73ab554924c3523716b0d98b9a6090"
+      },
+      "preprocessing": "v1-minmax-jpeg-roundtrip+autocrop-clahe+breast-crop/1"
+     },
+     "inputs": [
+      {
+       "name": "1.2.840.86.755.8.5673.0.14034.1.1.20261102125217700",
+       "bytes": 19742826,
+       "sha256": "ed792fb18d510b2eac4440bc743b5426498a92bcfa8a1cca3f174de3eed4e959",
+       "file_id": "b4cf697f-8d4c-4661-808f-a719c07d8649"
+      },
+      {
+       "name": "1.2.840.86.755.8.5673.0.14034.1.1.20261102125217701",
+       "bytes": 19742828,
+       "sha256": "1e028220283588f890556e4152ea721c5f9ec78c36e38e144f7f2c127e5d6818",
+       "file_id": "5e3a7f92-65bd-4d2b-890b-f6196acb9f4c"
+      },
+      {
+       "name": "1.2.840.86.755.8.5673.0.14034.1.1.20261102125217702",
+       "bytes": 19742828,
+       "sha256": "c3ccb5688421881abac0e0bf3ee14205f94888f8a68a9d491adcd7786f15223b",
+       "file_id": "1de86587-2615-4afc-891c-29595e2ac758"
+      },
+      {
+       "name": "1.2.840.86.755.8.5673.0.14034.1.1.20261102125217703",
+       "bytes": 19742826,
+       "sha256": "0904bfe35cffa02fc31444fd14b746ae7ef82b406eb5c5d2d4c7235a0907469e",
+       "file_id": "da662e67-8aaa-438e-9ee8-d325b65d33b5"
+      }
+     ],
+     "findings": [
+      {
+       "id": "F1",
+       "box": [
+        2163.962371826172,
+        1787.79443359375,
+        2523.0125122070312,
+        2221.666748046875
+       ],
+       "label": "Mass",
+       "file_id": "b4cf697f-8d4c-4661-808f-a719c07d8649",
+       "attributes": {},
+       "confidence": 0.899622,
+       "measurements": {}
+      },
+      {
+       "id": "F2",
+       "box": [
+        2146.4716186523438,
+        1994.4073486328125,
+        2531.1611328125,
+        2385.1591796875
+       ],
+       "label": "Mass",
+       "file_id": "5e3a7f92-65bd-4d2b-890b-f6196acb9f4c",
+       "attributes": {},
+       "confidence": 0.907457,
+       "measurements": {}
+      }
+     ],
+     "warnings": [],
+     "request_id": "49fb4bd7-d2c8-4103-a942-deffaeba1aa1",
+     "classification": {
+      "left": {
+       "result": "abnormal",
+       "confidence": 0.9019485712051392,
+       "probabilities": {
+        "normal": 0.09805145114660263,
+        "abnormal": 0.9019485712051392
+       }
+      },
+      "right": {
+       "result": "abnormal",
+       "confidence": 0.8246813416481018,
+       "probabilities": {
+        "normal": 0.1753186583518982,
+        "abnormal": 0.8246813416481018
+       }
+      }
+     },
+     "examination_id": "b3ebed00-d7c2-44c9-a183-ad81a2de1cfe",
+     "format_version": "1.2",
+     "service_version": "2.0.0"
+    },
+    "files": []
+   }
+  }
+ },
+ "us": {
+  "summary": "Ultrasound: PNG images + patient code + AI boxes and per-image classification",
+  "value": {
+   "modality": "US",
+   "patient": {
+    "id": "C02-A3-26-0019-C"
+   },
+   "scan": [
+    {
+     "file_id": "3e35c44c-50d4-4cc2-a3c3-7585b82ce80b",
+     "key": "2026/12/10/e0ba52f7-b40a-4452-9a74-13b487ca66f4/malignant_train_000050_x_000050_4b590c12.png",
+     "name": "malignant_train_000050_x_000050_4b590c12.png"
+    },
+    {
+     "file_id": "6e555231-0cfa-4979-a69f-0d7894c43f57",
+     "key": "2026/12/10/9d913995-b03f-4f5f-978b-fb9a30d6b5d3/malignant_train_000143_x_000143_212fd46f.png",
+     "name": "malignant_train_000143_x_000143_212fd46f.png"
+    },
+    {
+     "file_id": "b166a81b-72d8-4db1-842f-6f7ed4e67664",
+     "key": "2026/12/10/285672df-293e-4317-a5e1-1122db202510/malignant_train_000136_x_000136_5fbf3cc7.png",
+     "name": "malignant_train_000136_x_000136_5fbf3cc7.png"
+    }
+   ],
+   "ai": {
+    "result": {
+     "files": [],
+     "model": {
+      "name": "us-yolo-detection+convnext-two-stage",
+      "version": "1.0.0",
+      "weights": {
+       "abnormal.pt": "6ff494e25761cd8fcfb47bb71a11cdf9bc8c81d8d1c89b68236c14206d70a5cb",
+       "detection.pt": "10a504bc1ce18566262402480ddbd0679638f676582a4e6ebc2e42d68a4ffe85"
+      },
+      "preprocessing": "resize256+imagenet-normalize/1"
+     },
+     "inputs": [
+      {
+       "name": "malignant_train_000050_x_000050_4b590c12.png",
+       "bytes": 121400,
+       "sha256": "ec6f762a73802e45711fc42037138e8033eb38534f8c81bbf9fc5bf57007ca2a",
+       "file_id": "3e35c44c-50d4-4cc2-a3c3-7585b82ce80b"
+      },
+      {
+       "name": "malignant_train_000136_x_000136_5fbf3cc7.png",
+       "bytes": 152831,
+       "sha256": "1be2539288d1343ab24e803ca4a920f6478f237dd9b68eb353b1eb6a74471ee6",
+       "file_id": "b166a81b-72d8-4db1-842f-6f7ed4e67664"
+      },
+      {
+       "name": "malignant_train_000143_x_000143_212fd46f.png",
+       "bytes": 131301,
+       "sha256": "1f2491975200f6a10b4b479d333b41357e5d7f692eb33c7eb6fe0536a0dbd22e",
+       "file_id": "6e555231-0cfa-4979-a69f-0d7894c43f57"
+      }
+     ],
+     "findings": [
+      {
+       "id": "F1",
+       "box": [
+        49.66754913330078,
+        68.27240753173828,
+        421.803466796875,
+        244.74217224121094
+       ],
+       "label": "malignant",
+       "file_id": "3e35c44c-50d4-4cc2-a3c3-7585b82ce80b",
+       "attributes": {},
+       "confidence": 0.726415,
+       "measurements": {}
+      },
+      {
+       "id": "F2",
+       "box": [
+        285.42462158203125,
+        134.44630432128906,
+        528.1065673828125,
+        283.13616943359375
+       ],
+       "label": "malignant",
+       "file_id": "b166a81b-72d8-4db1-842f-6f7ed4e67664",
+       "attributes": {},
+       "confidence": 0.741936,
+       "measurements": {}
+      }
+     ],
+     "warnings": [],
+     "request_id": "86d23b0c-58e2-42c7-ae96-e650be1b8f97",
+     "classification": {
+      "3e35c44c-50d4-4cc2-a3c3-7585b82ce80b": {
+       "result": "malignant",
+       "confidence": 0.9999328851699829,
+       "probabilities": {
+        "abnormal": 0.9999969005584717,
+        "malignant": 0.9999328851699829
+       }
+      },
+      "6e555231-0cfa-4979-a69f-0d7894c43f57": {
+       "result": "malignant",
+       "confidence": 0.9999356269836426,
+       "probabilities": {
+        "abnormal": 0.9999872446060181,
+        "malignant": 0.9999356269836426
+       }
+      },
+      "b166a81b-72d8-4db1-842f-6f7ed4e67664": {
+       "result": "malignant",
+       "confidence": 0.9996469020843506,
+       "probabilities": {
+        "abnormal": 0.9999957084655762,
+        "malignant": 0.9996469020843506
+       }
+      }
+     },
+     "examination_id": "22a0344f-dfe7-4811-8d27-ac00a70eb883",
+     "format_version": "1.2",
+     "service_version": "2.0.0"
+    },
+    "files": []
+   }
+  }
+ },
+ "sm": {
+  "summary": "Histology: one slide + AI heatmap (heatmap.png)",
+  "value": {
+   "modality": "SM",
+   "scan": [
+    {
+     "file_id": "681b1105-ddd9-49bd-beef-09b23a8c96ca",
+     "key": "2026/12/10/160dd37d-aa76-4e54-9677-3a161e6a5a20/HIstopathology.tif",
+     "name": "HIstopathology.tif"
+    }
+   ],
+   "ai": {
+    "result": {
+     "files": [
+      {
+       "name": "heatmap.png",
+       "media_type": "image/png"
+      }
+     ],
+     "model": {
+      "name": "sm-resnet18-patch-heatmap",
+      "version": "1.0.0",
+      "weights": {
+       "resnet18_best.pt": "b987ba54faaa1bcf0a1256ba4fdcbb9fb9561f634a185dd165438b8533d32abc"
+      },
+      "preprocessing": "lowest-level-hsv-tissue+level0-512px-stride256+imagenet+mean-gauss/1"
+     },
+     "inputs": [
+      {
+       "name": "HIstopathology.tif",
+       "bytes": 90883355,
+       "sha256": "6d3d5475d299772874f1f1630763f06caa6ae580f2001b6676afec03c39ae192",
+       "file_id": "681b1105-ddd9-49bd-beef-09b23a8c96ca"
+      }
+     ],
+     "heatmap": {
+      "file": "heatmap.png",
+      "file_id": "681b1105-ddd9-49bd-beef-09b23a8c96ca",
+      "scale_to_level0": [
+       64.0,
+       64.05619596541787
+      ]
+     },
+     "findings": [
+      {
+       "id": "F1",
+       "label": "Tumour heatmap",
+       "file_id": "681b1105-ddd9-49bd-beef-09b23a8c96ca",
+       "attributes": {},
+       "measurements": {}
+      }
+     ],
+     "warnings": [],
+     "request_id": "76761aa9-d746-48a2-a214-291b10567d1b",
+     "classification": {},
+     "examination_id": "098ebb40-bb2a-4a9b-bc30-b577984b44c6",
+     "format_version": "1.2",
+     "service_version": "2.0.0"
+    },
+    "files": [
+     {
+      "file_id": "4d0c7e52-9f8e-4d55-a1d6-2b7f0c3e8a91",
+      "key": "2026/12/10/f09de305-c4e1-42a4-9664-c0c48e363b65/heatmap.png",
+      "name": "heatmap.png"
+     }
+    ]
+   }
+  }
+ },
+ "ct": {
+  "summary": "CT: DICOM series zip + AI seg.dcm",
+  "value": {
+   "modality": "CT",
+   "scan": [
+    {
+     "file_id": "716be6e8-01fe-4b2f-92e7-f52345d8a56f",
+     "key": "2026/12/10/ad94bde2-6a89-4f8d-bb79-6beb5c7a9a88/2.000000-NA-77291.zip",
+     "name": "2.000000-NA-77291.zip"
+    }
+   ],
+   "ai": {
+    "result": {
+     "files": [
+      {
+       "name": "seg.dcm",
+       "media_type": "application/dicom"
+      }
+     ],
+     "model": {
+      "name": "ct-cst-unet-lymph-node",
+      "version": "1.0.0",
+      "weights": {
+       "ver1/stage1_best.pth": "2746b5ee77ae4adc7b7b628714684e65b1bb52b57648ead30ac501f3440a8c93",
+       "ver2/stage1_best.pth": "9bcaa74aef27776ae4af423dc19f30207a654bb40da4912212788332a6223b97"
+      },
+      "preprocessing": "totalsegmentator-fast-roi+voi-0.5x0.5x1.5+corridor+per-case-norm/1"
+     },
+     "inputs": [
+      {
+       "name": "2.000000-NA-77291.zip",
+       "bytes": 31436533,
+       "sha256": "97c8f5f382569f56cf40460ac30d896fea1ff598fe8698fbe0a45c30d0b3e37b",
+       "file_id": "716be6e8-01fe-4b2f-92e7-f52345d8a56f"
+      }
+     ],
+     "findings": [
+      {
+       "id": "F1",
+       "label": "Lymph node",
+       "segment": 1,
+       "attributes": {
+        "station": "2R",
+        "station_name": "Upper Paratracheal",
+        "size_category": "enlarged",
+        "sub_node_count": 6
+       },
+       "measurements": {
+        "mean_hu": 45.4,
+        "volume_cm3": 28.4889,
+        "long_axis_mm": 59.58,
+        "short_axis_mm": 32.34
+       },
+       "low_confidence": false
+      },
+      {
+       "id": "F2",
+       "label": "Lymph node",
+       "segment": 2,
+       "attributes": {
+        "station": "2L",
+        "station_name": "Upper Paratracheal",
+        "size_category": "enlarged",
+        "sub_node_count": 1
+       },
+       "measurements": {
+        "mean_hu": 23.1,
+        "volume_cm3": 3.1959,
+        "long_axis_mm": 19.83,
+        "short_axis_mm": 16.66
+       },
+       "low_confidence": false
+      }
+     ],
+     "warnings": [
+      {
+       "code": "CT_CONGLOMERATE",
+       "finding": "F1",
+       "message": "looks like 6 merged nodes; check its boundaries"
+      }
+     ],
+     "request_id": "96894b92-425f-4b0b-8d6f-16017a82dab8",
+     "classification": {},
+     "examination_id": "159d238c-a116-4482-9707-7f067867a08e",
+     "format_version": "1.2",
+     "service_version": "2.0.0"
+    },
+    "files": [
+     {
+      "file_id": "857d170c-3501-40c6-b2b1-3fd4579a1bd3",
+      "key": "2026/12/10/82efc961-9e16-4fed-9cae-dbaf9a1d9bd8/seg.dcm",
+      "name": "seg.dcm"
+     }
+    ]
+   }
+  }
+ },
+ "mr": {
+  "summary": "MRI: DCE study tar.xz + AI seg.dcm",
+  "value": {
+   "modality": "MR",
+   "scan": [
+    {
+     "file_id": "a0697f0f-1edb-4c29-9880-fa68076bd486",
+     "key": "2026/12/10/2da46d82-5cec-4530-9099-1cff0172c282/MRI_inputs(3).tar.xz",
+     "name": "MRI_inputs(3).tar.xz"
+    }
+   ],
+   "ai": {
+    "result": {
+     "files": [
+      {
+       "name": "seg.dcm",
+       "media_type": "application/dicom"
+      }
+     ],
+     "model": {
+      "name": "mri-resunet-breast-lesion",
+      "version": "1.0.0",
+      "weights": {
+       "segmentation.ckpt": "4b4d9acfa896737c39ade398721845c3b3cce8164a95b979ab8a42d3444b588a",
+       "BreastDividerModel/plans.json": "5618d66983c643e8558f4c67fac7101d7fa6cc52465fabf8ce2c576f9d7dab0b"
+      },
+      "preprocessing": "dce-2-phase+nnunet-breast-roi-dilate7+monai-normalize/1"
+     },
+     "inputs": [
+      {
+       "name": "MRI_inputs(3).tar.xz",
+       "bytes": 61549992,
+       "sha256": "87916fb993e561fe8497bc06b27f9beadba749879abbed5d0006f499f0c83d1e",
+       "file_id": "a0697f0f-1edb-4c29-9880-fa68076bd486"
+      }
+     ],
+     "findings": [
+      {
+       "id": "F1",
+       "label": "Lesion",
+       "segment": 1,
+       "attributes": {},
+       "measurements": {
+        "volume_cm3": 6.3927,
+        "slice_count": 21.0,
+        "equivalent_diameter_mm": 23.03
+       }
+      },
+      {
+       "id": "F2",
+       "label": "Lesion",
+       "segment": 2,
+       "attributes": {},
+       "measurements": {
+        "volume_cm3": 1.9711,
+        "slice_count": 13.0,
+        "equivalent_diameter_mm": 15.56
+       }
+      }
+     ],
+     "warnings": [],
+     "request_id": "60579185-483e-48c8-8ae9-b962312a161c",
+     "classification": {},
+     "examination_id": "95a4b718-73da-4efd-8ba1-8e49c99606ea",
+     "format_version": "1.2",
+     "service_version": "2.0.0"
+    },
+    "files": [
+     {
+      "file_id": "1f1dbb82-0f2d-4363-96aa-9f916080968e",
+      "key": "2026/12/10/26f48a50-6877-414e-acee-bb9c04fa76e3/seg.dcm",
+      "name": "seg.dcm"
+     }
+    ]
+   }
+  }
+ },
+ "ct-images-only": {
+  "summary": "CT images only, no AI prediction (the viewer shows the scan with no findings)",
+  "value": {
+   "modality": "CT",
+   "scan": [
+    {
+     "file_id": "716be6e8-01fe-4b2f-92e7-f52345d8a56f",
+     "key": "2026/12/10/ad94bde2-6a89-4f8d-bb79-6beb5c7a9a88/2.000000-NA-77291.zip",
+     "name": "2.000000-NA-77291.zip"
+    }
+   ]
+  }
+ }
+}

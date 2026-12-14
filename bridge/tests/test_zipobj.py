@@ -3,8 +3,8 @@ import zipfile
 
 import pytest
 
-from omni_bridge.objstore import Location
-from omni_bridge.zipobj import ZipError, members, read_member, read_stored
+from viewer_service.storage.objstore import Location
+from viewer_service.storage.zipobj import ZipError, members, read_member, read_stored
 
 LOC = Location("b", "result.zip")
 
