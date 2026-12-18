@@ -139,8 +139,12 @@ def test_a_file_needs_its_key_and_the_bucket_may_be_left_out():
 
 def test_every_documented_example_is_a_valid_body():
     examples = json.loads((Path(platform.__file__).parent / "study_examples.json").read_text())
-    assert set(examples) == {"mg", "us", "sm", "ct", "mr", "ct-images-only"}
+    templates = {"mg-template", "us-template", "ct-template", "mr-template", "sm-template"}
+    assert set(examples) == templates | {"mg", "us", "sm", "ct", "mr", "ct-images-only"}
     for name, example in examples.items():
+        if name in templates:
+            assert isinstance(example["value"]["ai"]["result"], str), name
+            continue
         body = StudyIn.model_validate(example["value"])
         assert body.scan and not body.files, name
         assert (body.ai is None) == (name == "ct-images-only"), name

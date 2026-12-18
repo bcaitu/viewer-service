@@ -1,6 +1,109 @@
 {
+ "mg-template": {
+  "summary": "MG: fill in",
+  "value": {
+   "modality": "MG",
+   "scan": [
+    {
+     "file_id": "<Files.Id, one entry per image>",
+     "name": "<Files.Name>",
+     "key": "<Files.Path, without host, bucket and ?X-Amz-...>"
+    }
+   ],
+   "ai": {
+    "result": "<paste here the whole findings JSON from GET /v2/jobs/{job_id}/result, replacing this text together with its quotes>",
+    "files": []
+   }
+  }
+ },
+ "us-template": {
+  "summary": "US: fill in",
+  "value": {
+   "modality": "US",
+   "scan": [
+    {
+     "file_id": "<Files.Id, one entry per image>",
+     "name": "<Files.Name>",
+     "key": "<Files.Path, without host, bucket and ?X-Amz-...>"
+    }
+   ],
+   "ai": {
+    "result": "<paste here the whole findings JSON from GET /v2/jobs/{job_id}/result, replacing this text together with its quotes>",
+    "files": []
+   }
+  }
+ },
+ "ct-template": {
+  "summary": "CT: fill in",
+  "value": {
+   "modality": "CT",
+   "scan": [
+    {
+     "file_id": "<Files.Id>",
+     "name": "<Files.Name>",
+     "key": "<Files.Path, without host, bucket and ?X-Amz-...>"
+    }
+   ],
+   "ai": {
+    "result": "<paste here the whole findings JSON from GET /v2/jobs/{job_id}/result, replacing this text together with its quotes>",
+    "files": [
+     {
+      "file_id": "<Files.Id of the saved seg.dcm>",
+      "name": "seg.dcm",
+      "key": "<Files.Path where you saved seg.dcm>"
+     }
+    ]
+   }
+  }
+ },
+ "mr-template": {
+  "summary": "MR: fill in",
+  "value": {
+   "modality": "MR",
+   "scan": [
+    {
+     "file_id": "<Files.Id>",
+     "name": "<Files.Name>",
+     "key": "<Files.Path, without host, bucket and ?X-Amz-...>"
+    }
+   ],
+   "ai": {
+    "result": "<paste here the whole findings JSON from GET /v2/jobs/{job_id}/result, replacing this text together with its quotes>",
+    "files": [
+     {
+      "file_id": "<Files.Id of the saved seg.dcm>",
+      "name": "seg.dcm",
+      "key": "<Files.Path where you saved seg.dcm>"
+     }
+    ]
+   }
+  }
+ },
+ "sm-template": {
+  "summary": "SM: fill in",
+  "value": {
+   "modality": "SM",
+   "scan": [
+    {
+     "file_id": "<Files.Id>",
+     "name": "<Files.Name>",
+     "key": "<Files.Path, without host, bucket and ?X-Amz-...>"
+    }
+   ],
+   "ai": {
+    "result": "<paste here the whole findings JSON from GET /v2/jobs/{job_id}/result, replacing this text together with its quotes>",
+    "files": [
+     {
+      "file_id": "<Files.Id of the saved heatmap.png>",
+      "name": "heatmap.png",
+      "key": "<Files.Path where you saved heatmap.png>"
+     }
+    ]
+   }
+  }
+ },
  "mg": {
-  "summary": "Mammography: 4 DICOM views + AI boxes and left/right classification",
+  "summary": "Filled example: Mammography: 4 DICOM views + AI boxes and left/right classification",
   "value": {
    "modality": "MG",
    "scan": [
@@ -122,7 +225,7 @@
   }
  },
  "us": {
-  "summary": "Ultrasound: PNG images + patient code + AI boxes and per-image classification",
+  "summary": "Filled example: Ultrasound: PNG images + patient code + AI boxes and per-image classification",
   "value": {
    "modality": "US",
    "patient": {
@@ -244,7 +347,7 @@
   }
  },
  "sm": {
-  "summary": "Histology: one slide + AI heatmap (heatmap.png)",
+  "summary": "Filled example: Histology: one slide + AI heatmap (heatmap.png)",
   "value": {
    "modality": "SM",
    "scan": [
@@ -313,7 +416,7 @@
   }
  },
  "ct": {
-  "summary": "CT: DICOM series zip + AI seg.dcm",
+  "summary": "Filled example: CT: DICOM series zip + AI seg.dcm",
   "value": {
    "modality": "CT",
    "scan": [
@@ -410,7 +513,7 @@
   }
  },
  "mr": {
-  "summary": "MRI: DCE study tar.xz + AI seg.dcm",
+  "summary": "Filled example: MRI: DCE study tar.xz + AI seg.dcm",
   "value": {
    "modality": "MR",
    "scan": [
@@ -487,7 +590,7 @@
   }
  },
  "ct-images-only": {
-  "summary": "CT images only, no AI prediction (the viewer shows the scan with no findings)",
+  "summary": "Filled example: CT images only, no AI prediction (the viewer shows the scan with no findings)",
   "value": {
    "modality": "CT",
    "scan": [
