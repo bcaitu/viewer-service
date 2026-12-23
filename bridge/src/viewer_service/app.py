@@ -9,6 +9,7 @@ import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.exceptions import RequestValidationError
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -52,6 +53,7 @@ app.include_router(slides.router, include_in_schema=False)
 app.include_router(dicomweb.router, include_in_schema=False)
 app.add_exception_handler(StarletteHTTPException, errors.http_error)
 app.add_exception_handler(RequestValidationError, errors.validation_error)
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=1)
 
 
 @app.middleware("http")
