@@ -7,10 +7,12 @@ let pending = false;
 
 export function dab(world, normal, { radius, sphere, range, erase }) {
   const g = grid();
-  const c = toIjk(g, world);
+  const raw = toIjk(g, world);
   const along = [0, 1, 2].map((b) => Math.abs(normal[0] * g.d[3 * b] + normal[1] * g.d[3 * b + 1] + normal[2] * g.d[3 * b + 2]));
   const axis = along.indexOf(Math.max(...along));
   const flat = (a) => a === axis && !sphere;
+  const small = radius < 1.5 * Math.min(...[0, 1, 2].filter((a) => a !== axis).map((a) => g.sp[a]));
+  const c = small ? raw.map(Math.round) : raw;
   const lo = [0, 1, 2].map((a) => (flat(a) ? Math.round(c[a]) : Math.ceil(c[a] - radius / g.sp[a])));
   const hi = [0, 1, 2].map((a) => (flat(a) ? Math.round(c[a]) : Math.floor(c[a] + radius / g.sp[a])));
   const near = c.map(Math.round);

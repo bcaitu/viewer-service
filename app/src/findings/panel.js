@@ -6,6 +6,7 @@ import { jumpTo } from '../images/volume.js';
 import { focus3d } from '../images/render3d.js';
 import { closeSeg, segOpenFor, segStatus, startSplit } from '../segmentation/segbar.js';
 import { lesionVoxels, specks, syncMasks } from '../segmentation/maskedit.js';
+import { valueAt } from '../segmentation/labelmap.js';
 import { pieces } from '../segmentation/segops.js';
 import { grid } from '../segmentation/maskcodec.js';
 import { trackAxes } from './axes.js';
@@ -185,7 +186,11 @@ export function jump(item, tool = null) {
   document.querySelector(`.card[data-key="${item.key}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   if (item.kind === 'mask3d' || item.kind === 'box3d') {
     jumpTo(item.kind === 'mask3d' ? centreOf(lesionVoxels(item)) ?? item.geometry.focus_lps : [0, 1, 2].map((a) => (item.box[a] + item.box[a + 3]) / 2));
-    if (item.kind === 'mask3d') { focus3d(item.geometry); openTools(item, tool); } else closeSeg();
+    if (item.kind !== 'mask3d') { closeSeg(); return; }
+    const voxels = lesionVoxels(item);
+    focus3d(item.geometry, voxels?.length ? valueAt(voxels[0]) : null);
+    if (tool) openTools(item, tool);
+    else if (segOpenFor() && segOpenFor() !== item.key) closeSeg();
     return;
   }
   if (p.surface) { p.surface.show(item.sop_instance_uid, item.adjusted_box || item.box); return; }

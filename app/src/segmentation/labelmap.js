@@ -55,6 +55,7 @@ export async function createLabelmap(vol, scanVolumeId, segBuf, viewports) {
 }
 
 export const readLabelmap = () => lm.volume.voxelManager.getCompleteScalarDataArray();
+export const valueAt = (index) => (lm.volume ? lm.volume.voxelManager.getAtIndex(index) : 0);
 export const writeVoxels = (indices, value) => indices.forEach((i) => lm.volume.voxelManager.setAtIndex(i, value));
 
 export function labelmapChanged() {

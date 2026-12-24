@@ -50,7 +50,9 @@ export function zoomTarget(vp, factor, canvasPoint) {
 export const ZOOM_LIMITS = [0.5, 25];
 export const ZOOM_CONFIG = { minZoomScale: ZOOM_LIMITS[0], maxZoomScale: ZOOM_LIMITS[1] };
 export const FLAT_ZOOM_CONFIG = { minZoomScale: 1, maxZoomScale: ZOOM_LIMITS[1] };
-const minZoom = (vp) => (vp.type === 'stack' ? FLAT_ZOOM_CONFIG.minZoomScale : ZOOM_LIMITS[0]);
+export const ZOOM_3D_CONFIG = { minZoomScale: 0.8, maxZoomScale: 4 };
+const minZoom = (vp) => (vp.type === 'stack' ? FLAT_ZOOM_CONFIG.minZoomScale : vp.type === 'volume3d' ? ZOOM_3D_CONFIG.minZoomScale : ZOOM_LIMITS[0]);
+const maxZoom = (vp) => (vp.type === 'volume3d' ? ZOOM_3D_CONFIG.maxZoomScale : ZOOM_LIMITS[1]);
 
 function fitScale(vp) {
   const data = vp.getImageData?.();
@@ -61,10 +63,10 @@ function fitScale(vp) {
 }
 
 export function limitZoom(vp, factor) {
-  const fit = vp.type !== 'volume3d' && fitScale(vp);
-  if (!fit) return factor;
+  const fit = fitScale(vp);
+  if (!fit || vp.getCamera().parallelProjection === false) return factor;
   const now = vp.getCamera().parallelScale;
-  return now / Math.min(fit / minZoom(vp), Math.max(fit / ZOOM_LIMITS[1], now / factor));
+  return now / Math.min(fit / minZoom(vp), Math.max(fit / maxZoom(vp), now / factor));
 }
 
 export function zoomNow(vp, factor, canvasPoint) {

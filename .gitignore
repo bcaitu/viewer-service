@@ -12,4 +12,5 @@ deploy/demo/demo.env
 .pytest_cache/
 .ruff_cache/
 deploy/.env
-docs/
+docs/*
+!docs/mri-guide/

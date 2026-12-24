@@ -108,7 +108,8 @@ async function boot() {
   document.body.classList.toggle('volume', volume);
   if (volume) {
     const segUid = items.find((i) => i.geometry?.seg_series_uid)?.geometry.seg_series_uid;
-    await openVolume(series, () => setPresets(VOLUME_PRESETS, { mode: 'volume', apply: apply3d }), segUid);
+    await openVolume(series, () => setPresets(VOLUME_PRESETS, { mode: 'volume', apply: apply3d }), segUid,
+      new URLSearchParams(window.location.search).get('series'));
     if (pending3d) apply3d(pending3d);
     windowPresets().forEach((n, k) => $('#preset').add(new Option(k ? `${n}  (${k})` : n, n)));
     $('#preset').addEventListener('change', () => { if ($('#preset').value !== 'Custom') applyWindow($('#preset').value); });
@@ -135,7 +136,7 @@ async function boot() {
   if (!volume) verdictBadges(context.ai?.classification ?? [], paneList());
   wireMenubar();
   wireDecideBar();
-  startStudy({ series, volume, scanUid: vol.scanUid, segUid: vol.segUid, panes: volume ? [] : paneList(), aiName: context.ai?.model, segOpacity: setSegOpacity });
+  startStudy({ series, volume, scanUid: vol.scanUid, segUid: vol.segUid, segHome: vol.segHome, segAway: vol.segAway, panes: volume ? [] : paneList(), aiName: context.ai?.model, segOpacity: setSegOpacity });
   if (volume && !vol.segLoaded) setLayer('seg', false);
   wireInput({
     volume,

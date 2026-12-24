@@ -32,6 +32,13 @@ export function watchExpiry(onExpired) {
   setTimeout(() => { sessionExpired(); onExpired?.(); }, Math.max(0, Math.min(at - Date.now(), 2 ** 31 - 1)));
 }
 
+export function reopenWith(params) {
+  const url = new URL(window.location.href);
+  Object.entries(params).forEach(([k, v]) => (v == null ? url.searchParams.delete(k) : url.searchParams.set(k, v)));
+  if (token()) url.hash = `token=${token()}`;
+  window.location.replace(url.toString());
+}
+
 export const authHeader = () => (token() ? { Authorization: `Bearer ${token()}` } : {});
 
 export async function api(path, init = {}) {

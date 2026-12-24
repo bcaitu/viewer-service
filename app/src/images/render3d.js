@@ -1,5 +1,5 @@
 import { Enums, cache, setVolumesForViewports, state, volumeLoader } from '../core/engine.js';
-import { SEG_VOLUME_ID, vol, whenLoaded } from './volume.js';
+import { SEG_VOLUME_ID, fitViewport, vol, whenLoaded } from './volume.js';
 import { layers } from '../screen/layers.js';
 import { animate } from '../screen/camera.js';
 import { looksFor } from './looks.js';
@@ -11,6 +11,7 @@ const HALF = 20;
 let ready = null;
 let tissue = 1;
 let look = 'glass';
+let focus = null;
 
 function quantiles(data) {
   const step = Math.max(1, Math.floor(data.length / 200000));
@@ -67,7 +68,7 @@ function paint(b) {
   const lesion = b.values.flatMap((value, n) => {
     const rgb = colourOfValue(value).map((x) => x / 255);
     const c = centre(b, mode, n);
-    const alpha = def.mip ? 1 : 0.9;
+    const alpha = focus?.value == null || value === focus.value ? (def.mip ? 1 : 0.9) : 0.12;
     return [[c - HALF - 20, ...rgb, 0], [c - HALF, ...rgb, alpha], [c + HALF, ...rgb, alpha], [c + HALF + 20, ...rgb, 0]];
   });
   lesion.push(def.mip ? [top + 1, 0, 0, 0, 0] : [b.min - 400, 0, 0, 0, 0]);
@@ -91,8 +92,10 @@ export async function show3d() {
     vp.setProperties({ preset: 'CT-Bone' });
     built.local.invalidate();
     vp.resetCamera();
+    fitViewport(vp);
   }
   paint(built);
+  if (focus) aim(focus.geometry);
 }
 
 export function setTissue(scale) {
@@ -122,15 +125,27 @@ document.addEventListener('omni-labelmap', async () => {
   if (vol.with3d) paint(b);
 });
 
-export function focus3d(geometry) {
+export function focus3d(geometry, value = null) {
+  focus = geometry?.focus_lps ? { geometry, value } : null;
+  if (ready && vol.with3d) ready.then(paint).catch(() => {});
+  aim(geometry);
+}
+
+function spanOf(geometry) {
+  if (geometry.extent_mm) return Math.max(...geometry.extent_mm);
+  const box = geometry.box_lps;
+  return box?.lo && box?.hi ? Math.max(...box.hi.map((v, a) => Math.abs(v - box.lo[a]))) : 20;
+}
+
+function aim(geometry) {
   const vp = state.engine?.getViewport('VR3D');
   if (!vol.with3d || !vp?.getDefaultActor() || !geometry?.focus_lps) return;
   const point = geometry.focus_lps;
   const cam = vp.getCamera();
-  const span = Math.max(...(geometry.extent_mm ?? [20]));
+  const span = spanOf(geometry);
   animate(vp, {
     focalPoint: point,
     position: cam.position.map((v, a) => v + point[a] - cam.focalPoint[a]),
-    parallelScale: Math.max(25, span * 2.5),
+    parallelScale: Math.max(60, span * 4),
   }, 380);
 }

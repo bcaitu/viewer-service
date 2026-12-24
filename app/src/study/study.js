@@ -1,5 +1,5 @@
 import { setPressed } from '../core/engine.js';
-import { authHeader } from '../core/session.js';
+import { authHeader, reopenWith } from '../core/session.js';
 import { icon } from '../core/icons.js';
 import { showTags } from './tags.js';
 import { ageOf, longDate, setActive } from '../screen/panes.js';
@@ -108,19 +108,23 @@ function flash(id) {
   requestAnimationFrame(() => pane?.classList.add('flash'));
 }
 
-export function startStudy({ series, volume, scanUid, segUid, panes, aiName, segOpacity }) {
+export function startStudy({ series, volume, scanUid, segUid, segHome, segAway, panes, aiName, segOpacity }) {
   const images = series.filter((s) => s.modality !== 'SEG');
   header(images[0]?.instances[0]?.json ?? series[0]?.instances[0]?.json);
   const list = [];
   if (volume) {
-    for (const s of series) {
+    const ordered = [...series].sort((a, b) => (a.modality === 'SEG') - (b.modality === 'SEG') || (a.number ?? 0) - (b.number ?? 0) || a.seriesUid.localeCompare(b.seriesUid));
+    for (const s of ordered) {
       const n = s.instances.length;
       if (s.seriesUid === segUid) {
         list.push(item({ title: 'AI segmentation', sub: s.description || 'DICOM SEG', glyph: 'layers', series: s, instances: s.instances, layer: 'seg', control: segOpacity && opacityControl(segOpacity) }));
+      } else if (segHome && s.seriesUid === segAway) {
+        list.push(item({ title: 'AI segmentation', sub: 'drawn on another series · click to open', glyph: 'layers', series: s, instances: s.instances, muted: true, onPick: () => reopenWith({ series: segHome }) }));
       } else if (s.seriesUid === scanUid) {
-        list.unshift(item({ title: `${s.modality} · Series ${s.number ?? '—'}`, sub: `${s.description || 'Scan'} · ${n} images`, glyph: 'file', series: s, instances: s.instances, layer: 'scan' }));
+        list.push(item({ title: `${s.modality} · Series ${s.number ?? '—'}`, sub: `${s.description || 'Scan'} · ${n} images`, glyph: 'file', series: s, instances: s.instances, layer: 'scan' }));
       } else {
-        list.push(item({ title: `${s.modality} · Series ${s.number ?? '—'}`, sub: `${s.description || ''} · ${n} images · not displayed`, glyph: 'file', series: s, instances: s.instances, muted: true }));
+        const openable = ['CT', 'MR'].includes(s.modality);
+        list.push(item({ title: `${s.modality} · Series ${s.number ?? '—'}`, sub: `${s.description || ''} · ${n} images · ${openable ? 'click to open' : 'not displayed'}`, glyph: 'file', series: s, instances: s.instances, muted: !openable, onPick: openable ? () => reopenWith({ series: s.seriesUid }) : undefined }));
       }
     }
   } else {
