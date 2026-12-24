@@ -1,11 +1,11 @@
 from datetime import UTC, datetime
 import json
 from pathlib import Path as FilePath
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Request
 from starlette.concurrency import run_in_threadpool
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, field_validator, model_validator
 
 from ..db import studies
 from ..registration import findings_json, study
@@ -30,6 +30,9 @@ class FileRef(BaseModel):
     def where(self):
         if not self.url and not self.key:
             raise ValueError("a file needs its key (Files.Path), or a url")
+        if self.key and (self.key.lower().startswith(("http://", "https://")) or "X-Amz-" in self.key):
+            raise ValueError("key is the object path in MinIO (Files.Path, like C02-A3-26-0019-C/<examination>/CT.zip), "
+                             "not a link; send a link in url instead")
         return self
 
 
@@ -113,11 +116,23 @@ class PredictionIn(BaseModel):
         return self
 
 
+def _ai_shape(value) -> str:
+    if isinstance(value, BaseModel):
+        return {PredictionIn: "v2", AIResultIn: "legacy"}.get(type(value), "findings_json")
+    if not isinstance(value, dict) or ("result" in value and "model" not in value):
+        return "v2"
+    return "legacy" if "result" in value else "findings_json"
+
+
+AI_SHAPES = Annotated[Annotated[PredictionIn, Tag("v2")] | Annotated[FindingsJsonIn, Tag("findings_json")]
+                      | Annotated[AIResultIn, Tag("legacy")], Discriminator(_ai_shape)]
+
+
 class StudyIn(BaseModel):
     modality: Literal["MG", "US", "CT", "MR", "SM"] = Field(description="from Examinations.Type")
     patient: Patient = Field(default=Patient(), description="US only: PNG images carry no patient data")
     scan: list[FileRef] = Field(default=[], max_length=5000, description="the original images of the examination")
-    ai: PredictionIn | FindingsJsonIn | AIResultIn | None = Field(default=None, description="the AI prediction; omit it to "
+    ai: AI_SHAPES | None = Field(default=None, description="the AI prediction; omit it to "
                                                                   "show the images with no findings")
     files: list[FileRef] = Field(default=[], max_length=5000, description="older shape: originals and AI outputs together")
 
@@ -135,6 +150,9 @@ class StudyIn(BaseModel):
         if isinstance(self.ai, FindingsJsonIn):
             sent = {f.name for f in self.files}
             missing = sorted(n for n in findings_json.output_names(self.v2()) if n not in sent)
+            if missing and self.scan:
+                raise ValueError(f"the AI answer lists {', '.join(missing)}: put the whole answer in ai.result and "
+                                 f"{', '.join(missing)} in ai.files, as in {{\"ai\": {{\"result\": {{...}}, \"files\": [...]}}}}")
             if missing:
                 raise ValueError(f"findings.json lists {', '.join(missing)}: store each in the object store and send it "
                                  "among the files with that name")

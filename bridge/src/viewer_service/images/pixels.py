@@ -6,7 +6,7 @@ from PIL import Image, UnidentifiedImageError
 from pydicom.encaps import generate_frames
 
 from ..storage.cache import ByteCache
-from .dicom import EXPLICIT_LE, repaired_bytes
+from .dicom import EXPLICIT_LE, repaired_bytes, served_segmentation
 from ..storage.objstore import Location, ObjectStore
 from ..storage.zipobj import read_stored
 
@@ -76,6 +76,8 @@ def _decoded_frame(data: bytes, number: int) -> tuple[bytes, str]:
 def instance(store: ObjectStore, cache: ByteCache, row: dict) -> bytes:
     if row["kind"] != "dicom":
         raise PixelError("this image was uploaded as PNG/JPEG and has no DICOM file")
+    if row.get("modality") == "SEG":
+        return cache.get(f"{_cache_key(row)}@seg", lambda: served_segmentation(file_bytes(store, cache, row)))
     return repaired_bytes(file_bytes(store, cache, row))
 
 

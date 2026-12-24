@@ -99,7 +99,7 @@ async function boot() {
   const [context, items] = await Promise.all([api('/context'), api('/findings')]);
   if (context.modality === 'SM') return bootSlides(context, items);
   await cs.init();
-  dicomLoader.init({ maxWebWorkers: Math.min(4, navigator.hardwareConcurrency || 2), beforeSend: () => authHeader() });
+  dicomLoader.init({ maxWebWorkers: Math.min(4, navigator.hardwareConcurrency || 2), beforeSend: () => authHeader(), wasmBasePath: '/viewer/vendor/wasm/' });
   await csTools.init();
   const series = await loadStudy(context.study_uids);
   state.modality = context.modality ?? series.find((s) => s.modality !== 'SEG')?.modality;

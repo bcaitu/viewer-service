@@ -3,7 +3,7 @@ import {
   StackScrollTool, ToolGroupManager, TrackballRotateTool, ViewportType, WindowLevelTool, ZoomTool, addTool, setTool,
   csTools, csToolsEnums, metaData, segmentation, setVolumesForViewports, state, volumeLoader,
 } from '../core/engine.js';
-import { SEG_ID, createLabelmap, lm } from '../segmentation/labelmap.js';
+import { createLabelmap, lm } from '../segmentation/labelmap.js';
 import { fetchInstance, imageIds, info } from '../core/dicomweb.js';
 import { ZOOM_CONFIG } from '../screen/camera.js';
 import { bindSlider, corner, headText, longDate, makePane, scaleBar, visible } from '../screen/panes.js';
@@ -98,12 +98,24 @@ function setupTools() {
   setTool('Pointer');
 }
 
+const segLook = { outline: false, alpha: 0.35 };
+
+function applySegStyle() {
+  if (!lm.volume) return;
+  const shown = vol.segVisible;
+  const fill = shown ? !segLook.outline : true;
+  const alpha = shown ? segLook.alpha : 0;
+  segmentation.config.style.setStyle({ type: csToolsEnums.SegmentationRepresentations.Labelmap }, {
+    renderFill: fill, renderFillInactive: fill, fillAlpha: alpha, fillAlphaInactive: alpha,
+    renderOutline: shown, renderOutlineInactive: shown, outlineWidth: 2, outlineWidthInactive: 2,
+  });
+  state.engine.renderViewports(MPR);
+}
+
 export function setSegVisible(on) {
   if (!lm.volume) return;
   vol.segVisible = on;
-  const specifier = { segmentationId: SEG_ID, type: csToolsEnums.SegmentationRepresentations.Labelmap };
-  MPR.forEach((id) => segmentation.config.visibility.setSegmentationRepresentationVisibility(id, specifier, on));
-  state.engine.renderViewports(MPR);
+  applySegStyle();
 }
 
 export function setScanVisible(on) {
@@ -192,6 +204,8 @@ export async function openVolume(series, onPanes, segUid) {
     { viewportId: 'VR3D', type: ViewportType.VOLUME_3D, element: document.querySelector('#vp-VR3D .vcanvas'),
       defaultOptions: { orientation: OrientationAxis.CORONAL, background: [0, 0, 0] } },
   ]);
+  const segBytes = seg ? fetchInstance(seg, seg.instances[0]) : null;
+  segBytes?.catch(() => {});
   vol.volume = await volumeLoader.createAndCacheVolume(VOLUME_ID, { imageIds: vol.ids });
   vol.volume.load();
   await setVolumesForViewports(state.engine, [{ volumeId: VOLUME_ID }], MPR);
@@ -204,7 +218,7 @@ export async function openVolume(series, onPanes, segUid) {
   });
   setupTools();
   state.fit = fitVolume;
-  vol.segLoaded = await createLabelmap(vol, VOLUME_ID, seg && await fetchInstance(seg, seg.instances[0]), MPR);
+  vol.segLoaded = await createLabelmap(vol, VOLUME_ID, segBytes && await segBytes, MPR);
   await labelmapMounted();
   return { hasSeg: !!seg };
 }
@@ -241,15 +255,13 @@ export function resetVolume() {
 }
 
 export function setSegOutline(on) {
-  if (!lm.volume) return;
-  segmentation.config.style.setStyle({ type: csToolsEnums.SegmentationRepresentations.Labelmap }, { renderFill: !on, renderFillInactive: !on });
-  state.engine.renderViewports(MPR);
+  segLook.outline = on;
+  applySegStyle();
 }
 
 export function setSegOpacity(alpha) {
-  if (!lm.volume) return;
-  segmentation.config.style.setStyle({ type: csToolsEnums.SegmentationRepresentations.Labelmap }, { fillAlpha: alpha, fillAlphaInactive: alpha });
-  state.engine.renderViewports(MPR);
+  segLook.alpha = alpha;
+  applySegStyle();
 }
 
 export function jumpTo(point) {

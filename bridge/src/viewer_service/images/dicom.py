@@ -5,6 +5,8 @@ import uuid
 
 import pydicom
 from pydicom.dataset import Dataset
+from pydicom.pixels import pack_bits
+from pydicom.sequence import Sequence
 
 UID_NAMESPACE = uuid.UUID("6f1d4c52-9b0e-4c55-9a43-2f6f0c9d8e11")
 VALID_UID = re.compile(r"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))*$")
@@ -14,6 +16,7 @@ UNDEFINED = 0xFFFFFFFF
 LITTLE_ENDIAN = {"1.2.840.10008.1.2", "1.2.840.10008.1.2.1"}
 EXPLICIT_LE = "1.2.840.10008.1.2.1"
 SECONDARY_CAPTURE = "1.2.840.10008.5.1.4.1.1.7"
+SEGMENTATION = "1.2.840.10008.5.1.4.1.1.66.4"
 BINARY_VR = {"OB", "OW", "OF", "OD", "OL", "OV", "UN"}
 INLINE_BINARY_LIMIT = 1024
 
@@ -58,6 +61,33 @@ def repair(ds: Dataset) -> dict[str, str]:
 def repaired_bytes(data: bytes) -> bytes:
     ds = pydicom.dcmread(io.BytesIO(data))
     if not repair(ds):
+        return data
+    out = io.BytesIO()
+    ds.save_as(out, enforce_file_format=True)
+    return out.getvalue()
+
+
+def _drop_empty_frames(ds: Dataset) -> bool:
+    if ds.get("SOPClassUID") != SEGMENTATION or ds.file_meta.TransferSyntaxUID.is_compressed:
+        return False
+    per = ds.get("PerFrameFunctionalGroupsSequence")
+    frames = ds.pixel_array
+    frames = frames[None] if frames.ndim == 2 else frames
+    if per is None or len(per) != len(frames):
+        return False
+    keep = [i for i in range(len(frames)) if frames[i].any()] or [0]
+    if len(keep) == len(frames):
+        return False
+    ds.PerFrameFunctionalGroupsSequence = Sequence([per[i] for i in keep])
+    ds.NumberOfFrames = len(keep)
+    ds.PixelData = pack_bits(frames[keep]) if int(ds.BitsAllocated) == 1 else frames[keep].astype(frames.dtype.newbyteorder("<")).tobytes()
+    return True
+
+
+def served_segmentation(data: bytes) -> bytes:
+    ds = pydicom.dcmread(io.BytesIO(data))
+    repaired = bool(repair(ds))
+    if not _drop_empty_frames(ds) and not repaired:
         return data
     out = io.BytesIO()
     ds.save_as(out, enforce_file_format=True)

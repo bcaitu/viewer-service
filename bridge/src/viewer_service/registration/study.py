@@ -62,6 +62,10 @@ async def _store_segmentations(c, study_id: str, segs: list, metadata: dict | No
             "pipeline_nodes": raw["pipeline_nodes"]}
 
 
+IMAGE_MODALITIES = {"MG": {"MG", "DX", "CR"}, "US": {"US"}, "CT": {"CT"}, "MR": {"MR"}, "SM": {"SM"}}
+NOT_IMAGES = {"SEG", "SR", "PR", "KO", "OT", "DOC"}
+
+
 async def add_files(c, store: ObjectStore, settings: Settings, study_id: str, modality: str, patient: dict,
                     refs: list, answer: dict | None = None, ai_names: set[str] | None = None) -> dict:
     taken = await studies.owners_elsewhere(c, study_id, [f.file_id for f in refs])
@@ -69,11 +73,12 @@ async def add_files(c, store: ObjectStore, settings: Settings, study_id: str, mo
         raise Rejected("; ".join(f"file {fid} already belongs to study {sid}; a platform file belongs to one study only"
                                  for fid, sid in sorted(taken.items())))
     await studies.upsert_study(c, study_id, modality)
-    stored, segs, parts, descriptions = [], [], [], {}
+    stored, segs, parts, descriptions, kinds = [], [], [], {}, set()
     for number, f in enumerate(refs, start=1):
         try:
             entries, blobs, found, skipped = await _read(store, settings, study_id, modality, patient, f, number)
             parts += found
+            kinds.update(e["modality"] for e in entries if e.get("modality"))
             for entry in entries:
                 await studies.add_file(c, study_id, {**entry, "name": f.name if len(entries) == 1 and f.name else entry["name"]})
                 described = ((entry.get("metadata") or {}).get("0008103E") or {}).get("Value")
@@ -90,6 +95,10 @@ async def add_files(c, store: ObjectStore, settings: Settings, study_id: str, mo
                            "rows": e1["rows"], "columns": e1["columns"], "repaired_uids": e1["repaired_uids"]})
         else:
             stored.append({"file_id": f.file_id, "archive": True, "instances": len(entries), "skipped_non_dicom": skipped})
+    shown = kinds - NOT_IMAGES
+    if shown and not shown & IMAGE_MODALITIES[modality]:
+        raise Rejected(f"modality is {modality}, but the images are {', '.join(sorted(shown))}: "
+                       "send the modality of the examination's own images")
     metadata = pipeline.read_metadata(parts)
     if answer and not segs:
         raise Rejected("findings.json names SEG segments but none of the files is a DICOM SEG")

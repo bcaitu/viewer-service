@@ -55,8 +55,6 @@ export const RU = {
   'Mouse and keyboard': 'Мышь и клавиатура',
   'Study and files': 'Исследование и файлы',
   'Choose how the panes are arranged': 'Выбрать расположение окон',
-  'Research use only': 'Только для исследований',
-  'Research use only — not for diagnostic use': 'Только для исследований — не для диагностики',
   'Omni Viewer': 'Omni Viewer',
   'Enlarge this pane': 'Развернуть это окно',
 
@@ -331,6 +329,6 @@ export const RU_PIECES = [
   ['The largest stays this finding; each other colour becomes a new finding.', 'Крупнейший остаётся этой находкой; каждый другой цвет станет новой находкой.'],
   ['merged nodes, not one node\'s size — split first', 'слившиеся узлы, а не размер одного узла — сначала разделите'],
   [' · enlarged (≥ ', ' · увеличен (≥ '], ['(yours)', '(ваш)'], ['Station ', 'Станция '],
-  [' slices', ' срезов'], [' slice', ' срез'], [' images', ' изобр.'], [' pixels', ' пикс.'], [' px', ' пикс.'],
+  [' not displayed', ' не показана'], [' slices', ' срезов'], [' slice', ' срез'], [' images', ' изобр.'], [' pixels', ' пикс.'], [' px', ' пикс.'],
   [' voxels', ' вокселей'], ['no change', 'без изменений'], ['cm³', 'см³'], ['mm³', 'мм³'], [' mm', ' мм'], ['mm)', 'мм)'],
 ];
