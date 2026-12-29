@@ -13,4 +13,3 @@ deploy/demo/demo.env
 .ruff_cache/
 deploy/.env
 docs/*
-!docs/mri-guide/
