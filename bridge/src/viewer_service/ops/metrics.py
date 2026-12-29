@@ -1,11 +1,7 @@
 import logging
 import threading
-import time
-
-import httpx
 
 log = logging.getLogger("viewer_service")
-ALERT_REPEAT_SECONDS = 600
 
 
 class Metrics:
@@ -41,29 +37,6 @@ class Metrics:
 metrics = Metrics()
 
 
-class Alerts:
-    def __init__(self) -> None:
-        self.token, self.chat, self.last = "", "", {}
-        self.lock = threading.Lock()
-
-    def configure(self, token: str, chat: str) -> None:
-        self.token, self.chat = token, chat
-
-    def send(self, kind: str, text: str) -> None:
-        log.error("%s: %s", kind, text)
-        metrics.count("viewer_alerts_total", kind=kind)
-        if not (self.token and self.chat):
-            return
-        now = time.monotonic()
-        with self.lock:
-            if now - self.last.get(kind, -ALERT_REPEAT_SECONDS) < ALERT_REPEAT_SECONDS:
-                return
-            self.last[kind] = now
-        try:
-            httpx.post(f"https://api.telegram.org/bot{self.token}/sendMessage",
-                       data={"chat_id": self.chat, "text": f"[viewer-service] {kind}: {text}"[:4000]}, timeout=10)
-        except httpx.HTTPError as e:
-            log.warning("telegram alert not sent: %s", e)
-
-
-alerts = Alerts()
+def report_problem(kind: str, text: str) -> None:
+    log.error("%s: %s", kind, text)
+    metrics.count("viewer_alerts_total", kind=kind)

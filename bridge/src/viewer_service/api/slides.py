@@ -5,7 +5,7 @@ from starlette.concurrency import run_in_threadpool
 from ..db import results, studies
 from ..images import slide
 from .deps import conn, viewer_claims
-from ..ops.metrics import alerts
+from ..ops.metrics import report_problem
 from ..storage.objstore import ObjectStoreError
 
 router = APIRouter(prefix="/api/v1/viewer/slides", tags=["viewer (browser)"])
@@ -30,7 +30,7 @@ async def _bytes(fn, *args) -> bytes:
     except slide.SlideError as e:
         raise HTTPException(404, str(e)) from e
     except ObjectStoreError as e:
-        alerts.send("object store", str(e))
+        report_problem("object store", str(e))
         raise HTTPException(502, "the slide store did not answer; try again in a moment") from e
 
 

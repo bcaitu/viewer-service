@@ -25,8 +25,6 @@ class Settings:
     backup_access_key: str
     backup_secret_key: str
     backup_interval_hours: float
-    alert_telegram_token: str
-    alert_telegram_chat: str
 
 
 def _secret(name: str) -> str:
@@ -66,6 +64,4 @@ def load() -> Settings:
         backup_access_key=_required("BACKUP_ACCESS_KEY") if backup_bucket else "",
         backup_secret_key=_required("BACKUP_SECRET_KEY") if backup_bucket else "",
         backup_interval_hours=float(env.get("BACKUP_INTERVAL_HOURS", "24")),
-        alert_telegram_token=env.get("ALERT_TELEGRAM_TOKEN", ""),
-        alert_telegram_chat=env.get("ALERT_TELEGRAM_CHAT", ""),
     )

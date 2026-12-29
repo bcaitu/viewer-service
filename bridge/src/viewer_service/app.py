@@ -18,7 +18,7 @@ from .api.deps import require_api_key
 from .db import schema
 from .images import slide
 from .ops.backup import backup_loop, run_backup
-from .ops.metrics import alerts, metrics
+from .ops.metrics import metrics, report_problem
 from .settings import load
 from .storage.cache import ByteCache
 from .storage.objstore import ObjectStore, ObjectStoreError
@@ -36,7 +36,6 @@ async def lifespan(app: FastAPI):
                                   settings.object_store_secret_key, settings.object_store_region)
     app.state.cache = ByteCache(settings.cache_bytes)
     slide.configure(app.state.store, app.state.cache)
-    alerts.configure(settings.alert_telegram_token, settings.alert_telegram_chat)
     task = asyncio.create_task(backup_loop(settings)) if settings.backup_bucket else None
     yield
     if task:
@@ -118,7 +117,7 @@ async def backup_now(request: Request):
         return {"backup": await run_backup(s)}
     except (psycopg.Error, ObjectStoreError, OSError) as e:
         metrics.count("viewer_backup_failures_total")
-        alerts.send("backup failed", str(e))
+        report_problem("backup failed", str(e))
         raise HTTPException(502, f"backup failed: {e}") from e
 
 

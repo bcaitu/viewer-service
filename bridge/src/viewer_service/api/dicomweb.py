@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 from ..db import studies
 from ..images import pixels
 from .deps import conn, viewer_claims
-from ..ops.metrics import alerts, metrics
+from ..ops.metrics import metrics, report_problem
 from ..storage.objstore import ObjectStoreError
 
 router = APIRouter(prefix="/dicom-web/studies/{study}", tags=["viewer (browser)"])
@@ -36,7 +36,7 @@ async def _pixels(fn, *args):
         raise HTTPException(404, str(e)) from e
     except ObjectStoreError as e:
         metrics.count("viewer_objectstore_errors_total")
-        alerts.send("object store", str(e))
+        report_problem("object store", str(e))
         raise HTTPException(502, "the image store did not answer; try again in a moment") from e
 
 

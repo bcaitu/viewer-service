@@ -8,7 +8,7 @@ import time
 import psycopg
 from starlette.concurrency import run_in_threadpool
 
-from .metrics import alerts, metrics
+from .metrics import metrics, report_problem
 from ..storage.objstore import Location, ObjectStore, ObjectStoreError
 from ..settings import Settings
 
@@ -45,4 +45,4 @@ async def backup_loop(s: Settings) -> None:
             await run_backup(s)
         except (psycopg.Error, ObjectStoreError, OSError) as e:
             metrics.count("viewer_backup_failures_total")
-            alerts.send("backup failed", str(e))
+            report_problem("backup failed", str(e))
